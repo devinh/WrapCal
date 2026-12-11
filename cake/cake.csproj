@@ -1,4 +1,4 @@
-<Project Sdk="Cake.Sdk/7.0.0">
+<Project Sdk="Cake.Sdk/7.1.0">
 
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
