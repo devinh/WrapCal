@@ -19,7 +19,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Playwright" Version="1.66.0" />
     <PackageReference Include="Reqnroll.TUnit" Version="3.3.4" />
-    <PackageReference Include="TUnit" Version="1.95.0" />
+    <PackageReference Include="TUnit" Version="1.95.2" />
   </ItemGroup>
 
 </Project>
