@@ -3,8 +3,15 @@ using WrapCal.Common;
 
 namespace WrapCal.Features.PlanWrap;
 
-public partial class PlanWrap
+public partial class PlanWrap : IDisposable
 {
+    /// <summary>
+    /// How long the form waits after the last change before validating and re-planning. The
+    /// fields update as the reader types, so without this every character would run the
+    /// planner; with it, the plan follows a pause and a burst of edits costs one plan.
+    /// </summary>
+    private const int PlanDebounceMilliseconds = 300;
+
     private readonly PlanWrapInput _input = new();
 
     private MudForm _form = default!;
@@ -15,6 +22,26 @@ public partial class PlanWrap
 
     // Seeded from the form so the first unit switch converts from what the form is actually in.
     private LengthUnit _previousUnit = new PlanWrapInput().InputUnit;
+
+    private CancellationTokenSource? _updateCts;
+    private int _inputRevision;
+    private int _settledRevision;
+    private bool _inputsValid = true;
+    private bool _disposed;
+
+    /// <summary>True while an edit has not yet been validated and planned.</summary>
+    private bool Pending => _settledRevision < _inputRevision;
+
+    /// <summary>True while the plan on screen does not describe the current form.</summary>
+    private bool IsPlanStale => _plan is not null && (Pending || _error is not null || !_inputsValid);
+
+    /// <summary>What the plan-status element tells the functional suite about the page's state.</summary>
+    private string PlanState =>
+        Pending ? "pending"
+        : _error is not null ? "error"
+        : !_inputsValid ? "invalid"
+        : _plan is not null ? "current"
+        : "empty";
 
     // internal, not private: the button disables at the limit, so a click can never arrive and
     // this guard is only reachable from a test. That is the point — it is the rule, the button is
@@ -27,7 +54,8 @@ public partial class PlanWrap
         }
 
         _input.Boxes.Add(new BoxInput());
-        DiscardPlan();
+        MarkInputChanged();
+        StartDebouncedUpdate();
     }
 
     private void RemoveBox(int index)
@@ -35,19 +63,28 @@ public partial class PlanWrap
         if (_input.Boxes.Count > 1)
         {
             _input.Boxes.RemoveAt(index);
-            DiscardPlan();
+            MarkInputChanged();
+            StartDebouncedUpdate();
         }
     }
 
     /// <summary>
-    /// Drops a plan that no longer describes the form, so the figures shown are always the ones the
-    /// current input would produce.
+    /// The form changed, so the displayed plan no longer describes it. Keep the plan on screen —
+    /// marked stale — and schedule a fresh one rather than clearing it under the reader.
     /// </summary>
-    private void DiscardPlan()
+    private void OnFieldChanged()
     {
-        _plan = null;
+        MarkInputChanged();
+        StartDebouncedUpdate();
+    }
+
+    private void MarkInputChanged()
+    {
+        _inputRevision++;
         _error = null;
     }
+
+    private void StartDebouncedUpdate() => _ = DebouncedUpdateAsync();
 
     /// <summary>
     /// Re-expresses every length when the unit changes, so the roll and boxes stay the same physical
@@ -55,14 +92,14 @@ public partial class PlanWrap
     /// </summary>
     // internal for the same reason: the select only raises a change when the value actually
     // changes, so the no-op path it guards is otherwise unreachable.
-    internal async Task OnUnitChangedAsync()
+    internal Task OnUnitChangedAsync()
     {
         LengthUnit from = _previousUnit;
         LengthUnit to = _input.InputUnit;
 
         if (from == to)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         _input.RollWidth = Converted(_input.RollWidth);
@@ -77,26 +114,83 @@ public partial class PlanWrap
 
         _previousUnit = to;
 
-        // Any plan on screen is stated in the unit we just left.
-        DiscardPlan();
-
-        await _form.ValidateAsync();
+        // Any plan on screen is stated in the unit we just left, so it is out of date until the
+        // debounced re-plan catches up.
+        MarkInputChanged();
+        StartDebouncedUpdate();
+        return Task.CompletedTask;
 
         double Converted(double value) =>
             Math.Round(UnitConverter.FromCm(UnitConverter.ToCm(value, from), to), 2);
     }
 
-    private async Task SubmitAsync()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        _error = null;
+        if (firstRender)
+        {
+            // There is no Plan button: the page opens with the defaults planned, and every
+            // later edit refreshes it. This runs after the first render so the form exists and
+            // the first paint is not blocked.
+            await UpdatePlanAsync();
+            RenderIfAlive();
+        }
+    }
 
-        // MudForm owns the field rules now, including the per-box ones. Nothing is reported
-        // until a field is left or the form is submitted, which is Mud's own timing.
+    private async Task DebouncedUpdateAsync()
+    {
+        if (_updateCts is not null)
+        {
+            await _updateCts.CancelAsync();
+        }
+
+        var cts = new CancellationTokenSource();
+        _updateCts = cts;
+
+        try
+        {
+            await Task.Delay(PlanDebounceMilliseconds, cts.Token);
+
+            if (!cts.IsCancellationRequested)
+            {
+                await UpdatePlanAsync();
+                RenderIfAlive();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer edit superseded this update.
+        }
+        finally
+        {
+            if (ReferenceEquals(_updateCts, cts))
+            {
+                _updateCts = null;
+            }
+
+            cts.Dispose();
+        }
+    }
+
+    private async Task UpdatePlanAsync()
+    {
+        int revision = _inputRevision;
+
         await _form.ValidateAsync();
 
-        if (!_form.IsValid)
+        // A newer edit arrived while validation was running; its own debounce will settle it.
+        if (revision != _inputRevision)
         {
-            _plan = null;
+            return;
+        }
+
+        _inputsValid = _form.IsValid;
+
+        if (!_inputsValid)
+        {
+            // Keep the last valid plan on screen; the view marks it stale. Running the planner
+            // on values the form has already rejected would only produce noise.
+            _error = null;
+            _settledRevision = revision;
             return;
         }
 
@@ -105,12 +199,32 @@ public partial class PlanWrap
         if (result.IsSuccess)
         {
             _plan = result.Value;
+            _error = null;
         }
         else
         {
-            _plan = null;
+            // Keep the last plan too: it is still the last thing the reader had, and the view
+            // marks it stale beside the error rather than making the page jump.
             _error = result.Error.Message;
         }
+
+        _settledRevision = revision;
+    }
+
+    private void RenderIfAlive()
+    {
+        if (!_disposed)
+        {
+            StateHasChanged();
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _updateCts?.Cancel();
+        _updateCts?.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     // MudBlazor declares Validation as object (it accepts several delegate shapes), so the

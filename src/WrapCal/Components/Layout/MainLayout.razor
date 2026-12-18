@@ -36,7 +36,9 @@
     </MudAppBar>
 
     <MudMainContent>
-        <MudContainer MaxWidth="MaxWidth.Large" Class="pa-6">
+        @* The class tells app.css which theme is in force; MudBlazor puts nothing on the DOM
+           that a stylesheet can select on. *@
+        <MudContainer MaxWidth="MaxWidth.Large" Class="@($"pa-6 {(IsDarkMode ? "wrapcal-theme-dark" : "wrapcal-theme-light")}")">
             @Body
         </MudContainer>
     </MudMainContent>

@@ -9,7 +9,7 @@ Feature: Layout stability
   Scenario: Reporting a validation message does not move the page
     Given the plan page
     When a box dimension becomes invalid
-    Then the Plan button should not have moved
+    Then the Add box button should not have moved
 
   Scenario: The Remove button lines up with the box inputs
     Given the plan page

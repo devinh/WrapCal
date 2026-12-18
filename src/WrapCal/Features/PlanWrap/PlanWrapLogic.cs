@@ -255,13 +255,10 @@ public static class PlanWrapLogic
     {
         List<SheetOption>[] result = [.. optionsPerBox];
 
-        // Grouped on the dimensions alone: two boxes are the same size or they are not, and the
-        // name is only a label for the reader.
+        // Grouped on the dimensions alone, in any order: a box entered 9 x 6 x 1.5 and one
+        // entered 6 x 9 x 1.5 are the same size, and the name is only a label for the reader.
         foreach (IGrouping<(double, double, double), int> group in Enumerable.Range(0, boxes.Count)
-                     .GroupBy(i => (
-                         Math.Round(boxes[i].Length, 6),
-                         Math.Round(boxes[i].Width, 6),
-                         Math.Round(boxes[i].Height, 6))))
+                     .GroupBy(i => SortedDimensions(boxes[i])))
         {
             int[] members = [.. group];
 
@@ -281,21 +278,33 @@ public static class PlanWrapLogic
                 .First();
 
             // A piece is the paper, not the way it is laid down, so the transposed sheet is the
-            // same piece and stays — that is what lets two of them sit side by side.
-            List<SheetOption> piece =
-            [
-                .. options.Where(option =>
-                    (Near(option.Width, chosen.Width) && Near(option.Length, chosen.Length))
-                    || (Near(option.Width, chosen.Length) && Near(option.Length, chosen.Width))),
-            ];
-
+            // same piece and stays — that is what lets two of them sit side by side. Each member
+            // keeps its own option records, because an option's axis is relative to that box's
+            // own side order, and a permuted box names a different pair of sides.
             foreach (int index in members)
             {
-                result[index] = piece;
+                result[index] =
+                [
+                    .. optionsPerBox[index].Where(option =>
+                        (Near(option.Width, chosen.Width) && Near(option.Length, chosen.Length))
+                        || (Near(option.Width, chosen.Length) && Near(option.Length, chosen.Width))),
+                ];
             }
         }
 
         return [.. result];
+
+        static (double, double, double) SortedDimensions(GiftBox box)
+        {
+            double[] dimensions =
+            [
+                Math.Round(box.Length, 6),
+                Math.Round(box.Width, 6),
+                Math.Round(box.Height, 6),
+            ];
+            Array.Sort(dimensions);
+            return (dimensions[0], dimensions[1], dimensions[2]);
+        }
 
         static bool Near(double a, double b) => Math.Abs(a - b) <= 1e-9;
     }

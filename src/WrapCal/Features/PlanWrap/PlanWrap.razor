@@ -3,7 +3,7 @@
 <PageTitle>Wrapping Paper Planner</PageTitle>
 
 @* HtmlTag makes this a real h1 rather than a styled p — the page had no heading element at
-   all, so Router's FocusOnNavigate had nothing to move focus to. *@
+   all, which left a screen reader nothing to skim. *@
 <MudText Typo="Typo.h4" HtmlTag="h1" Class="mb-2">Wrapping Paper Planner</MudText>
 
 <MudText Typo="Typo.body1" Class="mb-6">
@@ -15,8 +15,9 @@
     <MudGrid Spacing="3" Class="mb-6" data-testid="roll-options">
         <MudItem xs="12" md="4">
             <MudNumericField T="double" Label="Roll Width"
+                             Immediate="true"
                              @bind-Value="_input.RollWidth"
-                             @bind-Value:after="DiscardPlan"
+                             @bind-Value:after="OnFieldChanged"
                              For="() => _input.RollWidth"
                              Validation="RollWidthValidation"
                              HelperText="Usable width of the roll — across it, not its length."
@@ -25,8 +26,9 @@
 
         <MudItem xs="12" md="4">
             <MudNumericField T="double" Label="Overlap Margin"
+                             Immediate="true"
                              @bind-Value="_input.OverlapMargin"
-                             @bind-Value:after="DiscardPlan"
+                             @bind-Value:after="OnFieldChanged"
                              For="() => _input.OverlapMargin"
                              Validation="OverlapValidation"
                              HelperText="How far the two paper ends overlap at the seam."
@@ -66,8 +68,9 @@
             <MudGrid Spacing="2" Class="align-center mb-2" data-testid="box-row">
                 <MudItem xs="12" sm="4" md="4">
                     <MudTextField T="string" Label="Name" Placeholder="@placeholder"
+                                  Immediate="true"
                                   @bind-Value="box.Name"
-                                  @bind-Value:after="DiscardPlan"
+                                  @bind-Value:after="OnFieldChanged"
                                   For="() => box.Name"
                                   Validation="NameValidation"
                                   data-testid="box-name"
@@ -76,8 +79,9 @@
 
                 <MudItem xs="3" sm="2" md="2">
                     <MudNumericField T="double" Label="Length"
+                                     Immediate="true"
                                      @bind-Value="box.Length"
-                                     @bind-Value:after="DiscardPlan"
+                                     @bind-Value:after="OnFieldChanged"
                                      For="() => box.Length"
                                      Validation="LengthValidation"
                                      data-testid="box-length"
@@ -86,8 +90,9 @@
 
                 <MudItem xs="3" sm="2" md="2">
                     <MudNumericField T="double" Label="Width"
+                                     Immediate="true"
                                      @bind-Value="box.Width"
-                                     @bind-Value:after="DiscardPlan"
+                                     @bind-Value:after="OnFieldChanged"
                                      For="() => box.Width"
                                      Validation="WidthValidation"
                                      data-testid="box-width"
@@ -96,8 +101,9 @@
 
                 <MudItem xs="3" sm="2" md="2">
                     <MudNumericField T="double" Label="Height"
+                                     Immediate="true"
                                      @bind-Value="box.Height"
-                                     @bind-Value:after="DiscardPlan"
+                                     @bind-Value:after="OnFieldChanged"
                                      For="() => box.Height"
                                      Validation="HeightValidation"
                                      data-testid="box-height"
@@ -107,7 +113,7 @@
                 @* Aligned to the top of the input, not the center of the field: a Mud field is taller
                    than its input by the floating label and the reserved message line, so a centered
                    button hangs about 16px below the row. Full width put it on a line of its own on a
-                   phone, reading as a stray button, so it ends the dimensions instead. *@
+                   phone, so it ends the dimensions instead. *@
                 <MudItem xs="3" sm="2" md="2" Class="d-flex justify-end"
                          Style="align-self: flex-start; margin-top: 0.5rem">
                     @* Named for its row: every button saying "Remove this box" gives a screen
@@ -131,14 +137,16 @@
                    OnClick="AddBox">
             Add box
         </MudButton>
-
-        <MudButton Variant="Variant.Filled" Color="Color.Primary"
-                   data-testid="plan-button"
-                   OnClick="SubmitAsync">
-            Plan
-        </MudButton>
     </MudStack>
 </MudForm>
+
+@* What the functional suite reads to know the debounced plan has caught up with the form.
+   Hidden because the visible feedback is the stale banner below. *@
+<span data-testid="plan-status"
+      data-state="@PlanState"
+      data-input-revision="@_inputRevision"
+      data-settled-revision="@_settledRevision"
+      hidden></span>
 
 @if (_error is not null)
 {
@@ -147,31 +155,44 @@
 
 @if (_plan is not null)
 {
-    <MudPaper Elevation="2" Class="pa-4 mt-4">
-        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-3">
-            <MudText Typo="Typo.h6">Paper Layout</MudText>
+    @if (IsPlanStale)
+    {
+        <MudAlert Severity="@(Pending ? Severity.Info : Severity.Warning)"
+                  Class="mb-4"
+                  data-testid="plan-stale">
+            @(Pending
+                ? "Updating the plan…"
+                : "This plan is out of date — it does not reflect the current inputs.")
+        </MudAlert>
+    }
 
-            @* Presentation only — it changes which way the drawing faces, not the plan. *@
-            <div data-testid="roll-direction">
-                @* A width of its own: left to size itself the select takes the width of whichever
-                   option is showing, and Mud sizes the popover from the anchor — so picking "Top"
-                   left "Bottom" clipped in the menu. *@
-                <MudSelect T="RollDirection" Label="Roll Orientation" Dense="true"
-                           Style="min-width: 11rem"
-                           @bind-Value="_rollDirection">
-                    @* Named for the side the roll is on, which is what it says on the drawing. The
-                       words come from RollDirectionText so the menu, the caption and the Cut Plan
-                       line cannot end up saying different things. *@
-                    @foreach (RollDirection option in RollDirectionText.MenuOrder)
-                    {
-                        <MudSelectItem Value="option">@RollDirectionText.MenuLabel(option)</MudSelectItem>
-                    }
-                </MudSelect>
-            </div>
-        </MudStack>
+    <div class="@(IsPlanStale ? "wrapcal-plan-stale" : null)">
+        <MudPaper Elevation="2" Class="pa-4 mt-4">
+            <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-3">
+                <MudText Typo="Typo.h6">Paper Layout</MudText>
 
-        <WrapPlanDiagram Plan="_plan" Direction="_rollDirection" />
-    </MudPaper>
+                @* Presentation only — it changes which way the drawing faces, not the plan. *@
+                <div data-testid="roll-direction">
+                    @* A width of its own: left to size itself the select takes the width of whichever
+                       option is showing, and Mud sizes the popover from the anchor — so picking "Top"
+                       left "Bottom" clipped in the menu. *@
+                    <MudSelect T="RollDirection" Label="Roll Orientation" Dense="true"
+                               Style="min-width: 11rem"
+                               @bind-Value="_rollDirection">
+                        @* Named for the side the roll is on, which is what it says on the drawing. The
+                           words come from RollDirectionText so the menu, the caption and the Cut Plan
+                           line cannot end up saying different things. *@
+                        @foreach (RollDirection option in RollDirectionText.MenuOrder)
+                        {
+                            <MudSelectItem Value="option">@RollDirectionText.MenuLabel(option)</MudSelectItem>
+                        }
+                    </MudSelect>
+                </div>
+            </MudStack>
 
-    <WrapPlanView Plan="_plan" Direction="_rollDirection" />
+            <WrapPlanDiagram Plan="_plan" Direction="_rollDirection" />
+        </MudPaper>
+
+        <WrapPlanView Plan="_plan" Direction="_rollDirection" />
+    </div>
 }

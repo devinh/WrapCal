@@ -5,6 +5,10 @@ Feature: Wrap planning
   scenario states the roll and boxes it uses, so the expected results can be checked
   against them without knowing what the page defaults to.
 
+  Scenario: The page opens ready to type the roll width
+    Given the plan page
+    Then the roll width field should have focus
+
   Scenario: Plan a single box
     Given a roll 30 in wide with an overlap of 0.5
     And a box "Book" measuring 8 by 6 by 2
@@ -24,29 +28,29 @@ Feature: Wrap planning
     Given a roll 30 in wide with an overlap of 0.5
     And a box "Huge" measuring 500 by 500 by 500
     When I plan the wrap
-    Then I should see an error instead of a plan
-    And I should not see the paper layout
+    Then I should see an error
+    And the plan should be marked out of date
 
   Scenario: A box with an impossible dimension is stopped before planning
     Given a roll 30 in wide with an overlap of 0.5
     And a box "Flat" measuring 0 by 6 by 1.5
     When I try to plan the wrap
     Then I should see a validation message about the length
-    And I should not see the paper layout
+    And the plan should be marked out of date
 
   Scenario: A roll too narrow to use is reported on its own field
     Given a roll 0.5 cm wide with an overlap of 0.5
     And a box "Book" measuring 8 by 6 by 2
     When I try to plan the wrap
     Then I should see a validation message about the roll
-    And I should not see the paper layout
+    And the plan should be marked out of date
 
   Scenario: An overlap margin outside its range is reported on its own field
     Given a roll 30 cm wide with an overlap of 200
     And a box "Book" measuring 8 by 6 by 2
     When I try to plan the wrap
     Then I should see a validation message about the overlap
-    And I should not see the paper layout
+    And the plan should be marked out of date
 
   Scenario: Two wrong fields report both problems
     Given a roll 0.5 cm wide with an overlap of 0.5
@@ -54,7 +58,7 @@ Feature: Wrap planning
     When I try to plan the wrap
     Then I should see a validation message about the roll
     And I should see a validation message about the length
-    And I should not see the paper layout
+    And the plan should be marked out of date
 
   Scenario: Correcting a rejected field lets the plan through
     Given a roll 30 cm wide with an overlap of 0.5

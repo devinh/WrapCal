@@ -16,6 +16,15 @@ public sealed class FormSteps : StepsBase
     [Given("the plan page")]
     public async Task GivenThePlanPageAsync() => await OpenPlanPageAsync();
 
+    [Then("the roll width field should have focus")]
+    public async Task ThenTheRollWidthFieldShouldHaveFocusAsync()
+    {
+        await Ui.Page.WaitForFunctionAsync(
+            "() => document.activeElement === document.querySelector(\"[data-testid='roll-width']\")",
+            null,
+            new PageWaitForFunctionOptions { Timeout = 10_000 });
+    }
+
     [Given("a roll {double} {word} wide with an overlap of {double}")]
     public async Task GivenARollAsync(double rollWidth, string unit, double overlap)
     {

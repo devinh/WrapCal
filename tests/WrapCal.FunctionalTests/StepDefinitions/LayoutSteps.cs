@@ -11,7 +11,7 @@ namespace WrapCal.FunctionalTests.StepDefinitions;
 [Binding]
 public sealed class LayoutSteps : StepsBase
 {
-    private const string PlanButtonTop = "planButtonTop";
+    private const string AddBoxTop = "addBoxTop";
     private const string DrawingScale = "drawingScale";
     private const string CutUnderPointer = "cutUnderPointer";
 
@@ -23,8 +23,8 @@ public sealed class LayoutSteps : StepsBase
     [When("a box dimension becomes invalid")]
     public async Task WhenABoxDimensionBecomesInvalidAsync()
     {
-        double before = (await Ui.Page.Locator("[data-testid='plan-button']").BoundingBoxAsync())!.Y;
-        Context.Set(before, PlanButtonTop);
+        double before = (await Ui.Page.Locator("[data-testid='add-box']").BoundingBoxAsync())!.Y;
+        Context.Set(before, AddBoxTop);
 
         ILocator length = Ui.Page.Locator(BoxRowSelector).First.Locator("[data-testid='box-length']");
         await FillAndLeaveAsync(length, "0");
@@ -34,11 +34,11 @@ public sealed class LayoutSteps : StepsBase
             new PageWaitForSelectorOptions { Timeout = 10_000 });
     }
 
-    [Then("the Plan button should not have moved")]
-    public async Task ThenThePlanButtonShouldNotHaveMovedAsync()
+    [Then("the Add box button should not have moved")]
+    public async Task ThenTheAddBoxButtonShouldNotHaveMovedAsync()
     {
-        double before = Context.Get<double>(PlanButtonTop);
-        double after = (await Ui.Page.Locator("[data-testid='plan-button']").BoundingBoxAsync())!.Y;
+        double before = Context.Get<double>(AddBoxTop);
+        double after = (await Ui.Page.Locator("[data-testid='add-box']").BoundingBoxAsync())!.Y;
 
         // A validation message must not reflow the page: the reserved slot keeps the row height
         // constant whether or not a message is showing.

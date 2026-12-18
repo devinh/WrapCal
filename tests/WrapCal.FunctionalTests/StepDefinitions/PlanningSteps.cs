@@ -13,14 +13,14 @@ public sealed class PlanningSteps : StepsBase
     }
 
     [When("I plan the wrap")]
-    public async Task WhenIPlanTheWrapAsync() => await ClickPlanAsync();
+    public async Task WhenIPlanTheWrapAsync() => await WaitForPlanSettledAsync();
 
     [When("I try to plan the wrap")]
     public async Task WhenITryToPlanTheWrapAsync()
     {
-        // No wait: a field-level problem blocks the submit, so neither a plan nor a logic error
-        // appears. The Then step waits for the message instead.
-        await Ui.Page.Locator("[data-testid='plan-button']").ClickAsync();
+        // There is no Plan button to block: the invalid field is reported after the debounce,
+        // and the Then step waits for that message.
+        await WaitForPlanSettledAsync();
     }
 
     [Then("I should see a cut plan")]
@@ -58,14 +58,16 @@ public sealed class PlanningSteps : StepsBase
         await Assert.That(label).Contains("×");
     }
 
-    [Then("I should not see the paper layout")]
-    public async Task ThenIShouldNotSeeThePaperLayoutAsync()
+    [Then("the plan should be marked out of date")]
+    public async Task ThenThePlanShouldBeMarkedOutOfDateAsync()
     {
-        await Assert.That(await Ui.Page.Locator("[data-testid='diagram']").CountAsync()).IsEqualTo(0);
+        await Ui.Page.WaitForSelectorAsync(
+            "[data-testid='plan-stale']",
+            new PageWaitForSelectorOptions { Timeout = PageTimeout });
     }
 
-    [Then("I should see an error instead of a plan")]
-    public async Task ThenIShouldSeeAnErrorInsteadOfAPlanAsync()
+    [Then("I should see an error")]
+    public async Task ThenIShouldSeeAnErrorAsync()
     {
         ILocator error = Ui.Page.Locator("[data-testid='plan-error']");
         await error.WaitForAsync(new LocatorWaitForOptions { Timeout = PageTimeout });
@@ -73,7 +75,6 @@ public sealed class PlanningSteps : StepsBase
         string? message = await error.TextContentAsync();
 
         await Assert.That(message).Contains("cannot be wrapped");
-        await Assert.That(await Ui.Page.Locator("[data-testid='sections']").CountAsync()).IsEqualTo(0);
     }
 
     [Then("I should see a validation message about the {word}")]

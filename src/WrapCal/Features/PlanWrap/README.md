@@ -128,12 +128,17 @@ been got wrong once already.
   button disables at the limit, and `PlanWrapLogic` refuses more for callers that never saw the
   form. Packing is quadratic in the box count and runs on the browser's only thread, so an
   uncapped list is a way to freeze the page that is drawing it.
-- **Changing the unit converts what is already typed**, rounded to 2 decimals, and discards
-  any displayed plan, which is stated in the unit just left.
-- **Any change to the form discards the displayed plan**, not just a unit change: editing a
-  field, adding a box, or removing one. A plan is only ever on screen while it still describes
-  the inputs in front of the reader. `DiscardPlan` is the single place that clears it, wired to
-  every field with `@bind-Value:after`.
+- **Changing the unit converts what is already typed**, rounded to 2 decimals, and marks the
+  displayed plan out of date until the debounced re-plan restates it in the new unit.
+- **The plan is live, not submitted: there is no Plan button.** Every field is `Immediate`, so
+  the model follows each keystroke; a change schedules a 300 ms debounced validate-and-plan
+  (`PlanWrap.razor.cs`). The page opens with the defaults planned after the first render. The
+  last valid plan stays on screen while an edit is pending or invalid, dimmed with a stale
+  banner, rather than vanishing under the reader — `IsPlanStale` drives both. The planner only
+  runs when the form is valid; a logic error such as a box too wide is shown in `plan-error`
+  and leaves the last plan stale too. The hidden `plan-status` element publishes the input and
+  settled revisions so the functional suite waits for the exact debounce its edits scheduled,
+  not for a sleep.
 - **Field rules live in the page's MudForm validation funcs, and only there.** Each field
   carries a `For` expression plus a `Validation` delegate; returning an empty string means
   valid. MudBlazor declares `Validation` as `object`, so the delegate type has to come from a
@@ -142,11 +147,13 @@ been got wrong once already.
   deliberately no second copy to drift. `PlanWrapLogic` keeps its own guards for callers that
   bypass the form, and where it needs a limit the form also applies — the box count — it reads
   the same `const` rather than restating the number.
-- **Validation reports when a field is left, not on every keystroke.** That is Mud's timing,
-  chosen over the old on-change behavior. Box fields carry `HelperText=" "` and the global
-  `.wrapcal-message-slot` rule so the message line is always reserved — without it, reporting a
-  problem grows the row and pushes the Plan button down. That rule is global because the class
-  lands on markup MudBlazor renders, which a component's scoped CSS cannot reach.
+- **Validation reports when a field is left, or when the debounce settles.** Fields are
+  `Immediate`, so MudBlazor's validation delay and the page's debounce keep it off every
+  keystroke; leaving the field still reports at once. Box fields carry `HelperText=" "` and the
+  global `.wrapcal-message-slot` rule so the message line is always reserved — without it,
+  reporting a problem grows the row and pushes the Add box button down. That rule is global
+  because the class lands on markup MudBlazor renders, which a component's scoped CSS cannot
+  reach.
 - **Numbers the reader sees follow their culture; numbers in SVG attributes do not.**
   `WrapPlanView.Format`, `WrapPlanDiagram.F` and the note use `CurrentCulture`, matching the
   form's numeric fields. `WrapPlanDiagram.N` stays invariant — it writes `viewBox` and
@@ -154,9 +161,9 @@ been got wrong once already.
   pin the culture for exactly this reason.
 - **Every interactive control carries a `data-testid`**: `roll-width`, `overlap-margin`,
   `roll-options`, `unit-select`, `boxes`, `box-row`, `box-name`, `box-length`, `box-width`,
-  `box-height`, `add-box`, `remove-box`, `plan-button`, `plan-error`, `roll-direction`,
-  `diagram`, `sections`, `roll-length`, `paper-area`, `waste-area`, `efficiency`,
-  `plan-orientation`, `zoom-level`, `theme-menu`, `theme-system`, `theme-light`,
+  `box-height`, `add-box`, `remove-box`, `plan-status`, `plan-stale`, `plan-error`,
+  `roll-direction`, `diagram`, `sections`, `roll-length`, `paper-area`, `waste-area`,
+  `efficiency`, `plan-orientation`, `zoom-level`, `theme-menu`, `theme-system`, `theme-light`,
   `theme-dark`. MudBlazor puts unmatched attributes on the element it renders — for an input
   that is the `<input>` itself, but for `MudSelect` it is a hidden input that cannot be clicked,
   so the two selects are wrapped in a `<div>` carrying the id, and `MudMenu` is wrapped for the

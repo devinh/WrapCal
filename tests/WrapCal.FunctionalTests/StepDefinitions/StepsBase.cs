@@ -38,18 +38,29 @@ public abstract class StepsBase
     /// same wait after a reload as after a first navigation.
     /// </summary>
     protected async Task WaitForAppAsync() =>
-        await Ui.Page.WaitForSelectorAsync(
-            "[data-testid='plan-button']:not([disabled])",
-            new PageWaitForSelectorOptions { Timeout = PageTimeout });
+        await Ui.Page.WaitForFunctionAsync(
+            "() => document.querySelector(\"[data-testid='plan-status']\")?.dataset.state === 'current'",
+            null,
+            new PageWaitForFunctionOptions { Timeout = PageTimeout });
 
-    protected async Task ClickPlanAsync()
+    /// <summary>
+    /// Waits for the debounced plan to catch up with the form. There is no Plan button: the page
+    /// opens with the defaults planned and every edit re-plans after a short pause. The page
+    /// publishes the input revision and the revision it last settled, so a test can wait for the
+    /// update its own edits scheduled rather than for an arbitrary sleep.
+    /// </summary>
+    protected async Task WaitForPlanSettledAsync()
     {
-        await Ui.Page.Locator("[data-testid='plan-button']").ClickAsync();
-
-        // Either a plan or an error must arrive; both prove the click landed.
-        await Ui.Page.WaitForSelectorAsync(
-            "[data-testid='sections'], [data-testid='plan-error']",
-            new PageWaitForSelectorOptions { Timeout = PageTimeout });
+        await Ui.Page.WaitForFunctionAsync(
+            """
+            () => {
+                const status = document.querySelector("[data-testid='plan-status']");
+                if (!status) return false;
+                return Number(status.dataset.settledRevision) >= Number(status.dataset.inputRevision);
+            }
+            """,
+            null,
+            new PageWaitForFunctionOptions { Timeout = PageTimeout });
     }
 
     /// <summary>
