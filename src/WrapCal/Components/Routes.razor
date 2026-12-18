@@ -1,6 +1,8 @@
 ﻿<Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
     <Found Context="routeData">
         <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
-        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+        @* Focus the first field, not the heading: the heading only showed a focus ring, and a
+           reader opening a calculator is ready to type the roll width. *@
+        <FocusOnNavigate RouteData="routeData" Selector="[data-testid='roll-width']" />
     </Found>
 </Router>

@@ -79,7 +79,7 @@ src/
       _Imports.razor            # REQUIRED — Components/_Imports.razor does NOT reach here
       PlanWrap/                 # the calculator — see its README.md for how it decides things
         PlanWrap.razor          # the routable page — "/"
-        PlanWrap.razor.cs       # form state, field rules, unit conversion
+        PlanWrap.razor.cs       # form state, field rules, unit conversion, debounced planning
         PlanWrapLogic.cs        # the planner → Result<WrapPlan>
         ShelfPacker.cs          # shelf packing + the search over placements
         ShelfOptimum.cs         # the exact layout for small lists, and re-partitioning for long ones
@@ -128,9 +128,10 @@ logic and the models are one unit, and they change together.
 - **There is no "until the circuit is live" gate, and adding one would be dead code.** The
   page does not exist until the WebAssembly runtime has booted, so a click cannot arrive
   early — there is nothing to click. `RendererInfo.IsInteractive` is always true here and
-  reading it says nothing. The functional suite still waits for
-  `[data-testid='plan-button']:not([disabled])`, which means "the app has rendered" and is
-  the same signal after a reload as after a first navigation.
+  reading it says nothing. The functional suite waits for the hidden
+  `[data-testid='plan-status']` element to reach `data-state="current"` — the page's initial
+  debounced plan has rendered — which is the same signal after a reload as after a first
+  navigation. There is no Plan button: the plan updates after a short debounce on every edit.
 
 ## Coding Standards
 

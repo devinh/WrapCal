@@ -8,19 +8,39 @@ namespace WrapCal.UnitTests;
 /// <summary>
 /// The page is built from MudBlazor components now, so the selectors follow what those render:
 /// <c>data-testid</c> lands on the input element itself, numeric fields are text inputs, and the
-/// unit picker is a MudSelect rather than a native &lt;select&gt;. Validation follows Mud's
-/// timing too — a field reports when it is left, not as each character is typed.
+/// unit picker is a MudSelect rather than a native &lt;select&gt;. The fields update as the reader
+/// types (<c>Immediate</c>), and the plan follows after a short debounce; validation reports when
+/// a field is left or when that debounce settles.
 /// </summary>
 public class PlanWrapPageTests : WrapCalBunitContext
 {
     private const string RollWidth = "[data-testid='roll-width']";
     private const string OverlapMargin = "[data-testid='overlap-margin']";
     private const string UnitSelect = "[data-testid='unit-select']";
-    private const string PlanButton = "[data-testid='plan-button']";
+    private const string PlanStatus = "[data-testid='plan-status']";
+    private const string PlanStale = "[data-testid='plan-stale']";
+    private const string PlanError = "[data-testid='plan-error']";
+    private const string Diagram = "[data-testid='diagram']";
+    private const string Sections = "[data-testid='sections']";
     private const string BoxLength = "[data-testid='box-length']";
     private const string BoxWidth = "[data-testid='box-width']";
     private const string BoxHeight = "[data-testid='box-height']";
     private const string BoxName = "[data-testid='box-name']";
+
+    private static readonly TimeSpan _planWait = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Renders the page and waits for the initial plan the page opens with. Every test that
+    /// starts from a plan uses this, because the first plan is produced after the first render.
+    /// </summary>
+    private async Task<IRenderedComponent<PlanWrap>> RenderWithPlanAsync()
+    {
+        var cut = Render<PlanWrap>();
+
+        await cut.WaitForStateAsync(() => cut.FindAll(Diagram).Count == 1, _planWait);
+
+        return cut;
+    }
 
     [Test]
     public void Plan_page_renders_the_roll_inputs()
@@ -31,7 +51,7 @@ public class PlanWrapPageTests : WrapCalBunitContext
         cut.Find(RollWidth);
         cut.Find(OverlapMargin);
         cut.Find(UnitSelect);
-        cut.Find(PlanButton);
+        cut.Find(PlanStatus);
     }
 
     [Test]
@@ -39,9 +59,9 @@ public class PlanWrapPageTests : WrapCalBunitContext
     {
         var cut = Render<PlanWrap>();
 
-        // Router's FocusOnNavigate targets h1, and a page with no heading element is one a
-        // screen reader cannot skim. MudText renders a <p> unless HtmlTag says otherwise, which
-        // is exactly how this page ended up with no heading at all.
+        // A page with no heading element is one a screen reader cannot skim. MudText renders a
+        // <p> unless HtmlTag says otherwise, which is exactly how this page ended up with no
+        // heading at all.
         var headings = cut.FindAll("h1");
 
         await Assert.That(headings.Count).IsEqualTo(1);
@@ -57,32 +77,32 @@ public class PlanWrapPageTests : WrapCalBunitContext
     }
 
     [Test]
-    public async Task Submitting_valid_defaults_shows_a_plan_and_a_diagram()
+    public async Task Opens_with_a_plan_and_a_diagram()
     {
-        var cut = Render<PlanWrap>();
+        var cut = await RenderWithPlanAsync();
 
-        await cut.Find(PlanButton).ClickAsync();
-
-        await Assert.That(cut.FindAll("[data-testid='sections']").Count).IsEqualTo(1);
-        await Assert.That(cut.FindAll("[data-testid='diagram']").Count).IsEqualTo(1);
-        await Assert.That(cut.FindAll("[data-testid='plan-error']").Count).IsEqualTo(0);
+        await Assert.That(cut.FindAll(Sections).Count).IsEqualTo(1);
+        await Assert.That(cut.FindAll(Diagram).Count).IsEqualTo(1);
+        await Assert.That(cut.FindAll(PlanError).Count).IsEqualTo(0);
+        await Assert.That(cut.FindAll(PlanStale).Count).IsEqualTo(0);
     }
 
     [Test]
-    public async Task Submitting_a_box_too_large_for_the_roll_shows_an_error_instead_of_a_plan()
+    public async Task Shows_an_error_and_keeps_the_last_plan_stale_when_a_box_is_too_large()
     {
-        var cut = Render<PlanWrap>();
+        var cut = await RenderWithPlanAsync();
 
         foreach (string dimension in new[] { "box-length", "box-width", "box-height" })
         {
-            await cut.Find($"[data-testid='{dimension}']").ChangeAsync("500");
+            await cut.Find($"[data-testid='{dimension}']").InputAsync("500");
         }
 
-        await cut.Find(PlanButton).ClickAsync();
+        await cut.WaitForStateAsync(() => cut.FindAll(PlanError).Count == 1, _planWait);
 
-        await Assert.That(cut.FindAll("[data-testid='plan-error']").Count).IsEqualTo(1);
-        await Assert.That(cut.FindAll("[data-testid='diagram']").Count).IsEqualTo(0);
-        await Assert.That(cut.FindAll("[data-testid='sections']").Count).IsEqualTo(0);
+        await Assert.That(cut.FindAll(PlanError).Count).IsEqualTo(1);
+        await Assert.That(cut.FindAll(Diagram).Count).IsEqualTo(1);
+        await Assert.That(cut.FindAll(Sections).Count).IsEqualTo(1);
+        await Assert.That(cut.FindAll(PlanStale).Count).IsEqualTo(1);
     }
 
     [Test]
@@ -107,7 +127,7 @@ public class PlanWrapPageTests : WrapCalBunitContext
         var cut = Render<PlanWrap>();
 
         await SelectUnitAsync(cut, LengthUnit.Centimeters);
-        await cut.Find(RollWidth).ChangeAsync("10");
+        await cut.Find(RollWidth).InputAsync("10");
         await SelectUnitAsync(cut, LengthUnit.Inches);
 
         // 10 cm is 3.9370078... inches.
@@ -115,25 +135,26 @@ public class PlanWrapPageTests : WrapCalBunitContext
     }
 
     [Test]
-    public async Task Changing_units_discards_a_plan_stated_in_the_old_units()
+    public async Task Changing_units_updates_the_plan_to_the_new_units()
     {
-        var cut = Render<PlanWrap>();
-
-        await cut.Find(PlanButton).ClickAsync();
-        await Assert.That(cut.FindAll("[data-testid='diagram']").Count).IsEqualTo(1);
+        var cut = await RenderWithPlanAsync();
 
         await SelectUnitAsync(cut, LengthUnit.Centimeters);
 
-        await Assert.That(cut.FindAll("[data-testid='diagram']").Count).IsEqualTo(0);
+        await cut.WaitForStateAsync(
+            () => cut.FindComponent<WrapPlanView>().Instance.Plan.Unit == LengthUnit.Centimeters,
+            _planWait);
+
+        await Assert.That(cut.FindAll(Diagram).Count).IsEqualTo(1);
+        await Assert.That(cut.FindAll(PlanStale).Count).IsEqualTo(0);
     }
 
     [Test]
-    public async Task Reports_a_bad_box_dimension_as_soon_as_the_field_is_left()
+    public async Task Reports_a_bad_box_dimension_when_the_field_is_left()
     {
         var cut = Render<PlanWrap>();
 
-        // No submit: leaving a box field is enough, which is MudBlazor's own timing.
-        await cut.Find(BoxLength).ChangeAsync("0");
+        await cut.Find(BoxLength).InputAsync("0");
         await cut.Find(BoxLength).BlurAsync();
 
         await Assert.That(cut.Markup).Contains("Length must be between 0.1 and 1000.");
@@ -144,22 +165,22 @@ public class PlanWrapPageTests : WrapCalBunitContext
     {
         var cut = Render<PlanWrap>();
 
-        await cut.Find(BoxLength).ChangeAsync("0");
+        await cut.Find(BoxLength).InputAsync("0");
         await cut.Find(BoxLength).BlurAsync();
         await Assert.That(cut.Markup).Contains("Length must be between 0.1 and 1000.");
 
-        await cut.Find(BoxLength).ChangeAsync("9");
+        await cut.Find(BoxLength).InputAsync("9");
         await cut.Find(BoxLength).BlurAsync();
         await Assert.That(cut.Markup.Contains("Length must be between 0.1 and 1000.")).IsFalse();
     }
 
     [Test]
-    public async Task Reports_roll_option_problems_on_change_too()
+    public async Task Reports_roll_option_problems_when_the_field_is_left()
     {
-        // The behavior being matched: a roll option reports without submitting.
+        // A roll option reports when its field is left, without a Plan action to submit.
         var cut = Render<PlanWrap>();
 
-        await cut.Find(RollWidth).ChangeAsync("0");
+        await cut.Find(RollWidth).InputAsync("0");
         await cut.Find(RollWidth).BlurAsync();
 
         await Assert.That(cut.Markup).Contains("Roll Width must be between 1 and 1000.");
@@ -170,18 +191,18 @@ public class PlanWrapPageTests : WrapCalBunitContext
     {
         var cut = Render<PlanWrap>();
 
-        await cut.Find(OverlapMargin).ChangeAsync("200");
+        await cut.Find(OverlapMargin).InputAsync("200");
         await cut.Find(OverlapMargin).BlurAsync();
 
         await Assert.That(cut.Markup).Contains("Overlap Margin must be between 0 and 100.");
 
         // A range has two ends, and the message alone cannot tell which one was tripped, so the
         // valid value in between is what proves both sides are checked.
-        await cut.Find(OverlapMargin).ChangeAsync("10");
+        await cut.Find(OverlapMargin).InputAsync("10");
         await cut.Find(OverlapMargin).BlurAsync();
         await Assert.That(cut.Markup.Contains("Overlap Margin must be between")).IsFalse();
 
-        await cut.Find(OverlapMargin).ChangeAsync("-1");
+        await cut.Find(OverlapMargin).InputAsync("-1");
         await cut.Find(OverlapMargin).BlurAsync();
 
         await Assert.That(cut.Markup).Contains("Overlap Margin must be between 0 and 100.");
@@ -192,7 +213,7 @@ public class PlanWrapPageTests : WrapCalBunitContext
     {
         var cut = Render<PlanWrap>();
 
-        await cut.Find(BoxWidth).ChangeAsync("0");
+        await cut.Find(BoxWidth).InputAsync("0");
         await cut.Find(BoxWidth).BlurAsync();
 
         // The whole message, upper bound included: "Width must be between" is a substring of the
@@ -205,7 +226,7 @@ public class PlanWrapPageTests : WrapCalBunitContext
     {
         var cut = Render<PlanWrap>();
 
-        await cut.Find(BoxHeight).ChangeAsync("0");
+        await cut.Find(BoxHeight).InputAsync("0");
         await cut.Find(BoxHeight).BlurAsync();
 
         await Assert.That(cut.Markup).Contains("Height must be between 0.1 and 1000.");
@@ -216,7 +237,7 @@ public class PlanWrapPageTests : WrapCalBunitContext
     {
         var cut = Render<PlanWrap>();
 
-        await cut.Find(RollWidth).ChangeAsync("1000.1");
+        await cut.Find(RollWidth).InputAsync("1000.1");
         await cut.Find(RollWidth).BlurAsync();
 
         await Assert.That(cut.Markup).Contains("Roll Width must be between 1 and 1000.");
@@ -227,13 +248,13 @@ public class PlanWrapPageTests : WrapCalBunitContext
     {
         var cut = Render<PlanWrap>();
 
-        await cut.Find(BoxName).ChangeAsync(new string('x', PlanWrapInput.MaxNameLength + 1));
+        await cut.Find(BoxName).InputAsync(new string('x', PlanWrapInput.MaxNameLength + 1));
         await cut.Find(BoxName).BlurAsync();
 
         await Assert.That(cut.Markup).Contains("Name must be 50 characters or fewer.");
 
         // The limit is inclusive, so a name exactly at it is allowed.
-        await cut.Find(BoxName).ChangeAsync(new string('x', PlanWrapInput.MaxNameLength));
+        await cut.Find(BoxName).InputAsync(new string('x', PlanWrapInput.MaxNameLength));
         await cut.Find(BoxName).BlurAsync();
 
         await Assert.That(cut.Markup.Contains("Name must be 50 characters or fewer.")).IsFalse();
@@ -248,12 +269,12 @@ public class PlanWrapPageTests : WrapCalBunitContext
         string atLimit = new('x', PlanWrapInput.MaxNameLength);
         var cut = Render<PlanWrap>();
 
-        await cut.Find(BoxName).ChangeAsync($"   {atLimit}   ");
+        await cut.Find(BoxName).InputAsync($"   {atLimit}   ");
         await cut.Find(BoxName).BlurAsync();
 
         await Assert.That(cut.Markup.Contains("Name must be 50 characters or fewer.")).IsFalse();
 
-        await cut.Find(BoxName).ChangeAsync($"   {atLimit}x   ");
+        await cut.Find(BoxName).InputAsync($"   {atLimit}x   ");
         await cut.Find(BoxName).BlurAsync();
 
         await Assert.That(cut.Markup).Contains("Name must be 50 characters or fewer.");
@@ -266,9 +287,9 @@ public class PlanWrapPageTests : WrapCalBunitContext
         // one thing wrong with it, and being told one at a time is a loop of failed submits.
         var cut = Render<PlanWrap>();
 
-        await cut.Find(BoxLength).ChangeAsync("0");
+        await cut.Find(BoxLength).InputAsync("0");
         await cut.Find(BoxLength).BlurAsync();
-        await cut.Find(BoxWidth).ChangeAsync("0");
+        await cut.Find(BoxWidth).InputAsync("0");
         await cut.Find(BoxWidth).BlurAsync();
 
         await Assert.That(cut.Markup).Contains("Length must be between 0.1 and 1000.");
@@ -286,25 +307,25 @@ public class PlanWrapPageTests : WrapCalBunitContext
 
         foreach (string atLimit in (string[])["1", "1000"])
         {
-            await cut.Find(RollWidth).ChangeAsync(atLimit);
+            await cut.Find(RollWidth).InputAsync(atLimit);
             await cut.Find(RollWidth).BlurAsync();
             await Assert.That(cut.Markup.Contains("Roll Width must be between")).IsFalse();
         }
 
         foreach (string atLimit in (string[])["0", "100"])
         {
-            await cut.Find(OverlapMargin).ChangeAsync(atLimit);
+            await cut.Find(OverlapMargin).InputAsync(atLimit);
             await cut.Find(OverlapMargin).BlurAsync();
             await Assert.That(cut.Markup.Contains("Overlap Margin must be between")).IsFalse();
         }
 
         foreach (string atLimit in (string[])["0.1", "1000"])
         {
-            await cut.Find(BoxLength).ChangeAsync(atLimit);
+            await cut.Find(BoxLength).InputAsync(atLimit);
             await cut.Find(BoxLength).BlurAsync();
-            await cut.Find(BoxWidth).ChangeAsync(atLimit);
+            await cut.Find(BoxWidth).InputAsync(atLimit);
             await cut.Find(BoxWidth).BlurAsync();
-            await cut.Find(BoxHeight).ChangeAsync(atLimit);
+            await cut.Find(BoxHeight).InputAsync(atLimit);
             await cut.Find(BoxHeight).BlurAsync();
 
             await Assert.That(cut.Markup.Contains("must be between")).IsFalse();
@@ -318,70 +339,71 @@ public class PlanWrapPageTests : WrapCalBunitContext
         // one, so the far side of the same limit has to be pinned too.
         var cut = Render<PlanWrap>();
 
-        await cut.Find(BoxLength).ChangeAsync("1000.1");
+        await cut.Find(BoxLength).InputAsync("1000.1");
         await cut.Find(BoxLength).BlurAsync();
 
         await Assert.That(cut.Markup).Contains("Length must be between 0.1 and 1000.");
 
-        await cut.Find(BoxWidth).ChangeAsync("0.05");
+        await cut.Find(BoxWidth).InputAsync("0.05");
         await cut.Find(BoxWidth).BlurAsync();
 
         await Assert.That(cut.Markup).Contains("Width must be between 0.1 and 1000.");
     }
 
     [Test]
-    public async Task Rejects_a_box_with_a_non_positive_dimension_before_planning()
+    public async Task Keeps_the_last_plan_stale_when_a_box_dimension_is_invalid()
     {
-        var cut = Render<PlanWrap>();
+        var cut = await RenderWithPlanAsync();
 
-        await cut.Find(BoxLength).ChangeAsync("0");
-        await cut.Find(PlanButton).ClickAsync();
+        await cut.Find(BoxLength).InputAsync("0");
+        await cut.Find(BoxLength).BlurAsync();
 
-        // Field-level validation blocks the submit, so no plan is produced and the message is
-        // attached to the offending field rather than surfacing as a logic error.
-        await Assert.That(cut.FindAll("[data-testid='diagram']").Count).IsEqualTo(0);
-        await Assert.That(cut.FindAll("[data-testid='plan-error']").Count).IsEqualTo(0);
+        // Field-level validation blocks the planner; the last plan stays on screen, marked
+        // stale, rather than vanishing under the reader.
+        await Assert.That(cut.FindAll(Diagram).Count).IsEqualTo(1);
+        await Assert.That(cut.FindAll(PlanError).Count).IsEqualTo(0);
+        await Assert.That(cut.FindAll(PlanStale).Count).IsEqualTo(1);
         await Assert.That(cut.Markup).Contains("Length must be between 0.1 and 1000.");
     }
 
     [Test]
     public async Task Defaults_to_the_roll_continuing_upwards()
     {
-        var cut = Render<PlanWrap>();
+        var cut = await RenderWithPlanAsync();
 
-        await cut.Find(PlanButton).ClickAsync();
-
-        string? diagram = cut.Find("[data-testid='diagram']").TextContent;
+        string? diagram = cut.Find(Diagram).TextContent;
 
         await Assert.That(diagram).Contains("↑ Roll continues");
     }
 
     [Test]
-    public async Task Discards_a_plan_the_form_no_longer_describes()
+    public async Task Updates_the_plan_when_a_field_changes()
     {
-        var cut = Render<PlanWrap>();
+        var cut = await RenderWithPlanAsync();
 
-        await cut.Find(PlanButton).ClickAsync();
-        await Assert.That(cut.FindAll("[data-testid='diagram']").Count).IsEqualTo(1);
+        await cut.Find(BoxLength).InputAsync("18");
 
-        // Editing a field leaves the plan describing inputs that are gone; showing it anyway
-        // would state numbers the form in front of the user does not produce.
-        await cut.Find(BoxLength).ChangeAsync("18");
+        // A 9 x 6 x 1.5 box takes an 8-long sheet; lengthening it to 18 takes a 15.5-long one.
+        await cut.WaitForStateAsync(
+            () => Math.Abs(cut.FindComponent<WrapPlanView>().Instance.Plan.Sections[0].Length - 15.5) < 1e-6,
+            _planWait);
 
-        await Assert.That(cut.FindAll("[data-testid='diagram']").Count).IsEqualTo(0);
+        await Assert.That(cut.FindAll(Diagram).Count).IsEqualTo(1);
+        await Assert.That(cut.FindAll(PlanStale).Count).IsEqualTo(0);
     }
 
     [Test]
-    public async Task Discards_the_plan_when_a_box_is_added()
+    public async Task Updates_the_plan_when_a_box_is_added()
     {
-        var cut = Render<PlanWrap>();
-
-        await cut.Find(PlanButton).ClickAsync();
-        await Assert.That(cut.FindAll("[data-testid='diagram']").Count).IsEqualTo(1);
+        var cut = await RenderWithPlanAsync();
 
         await cut.Find("[data-testid='add-box']").ClickAsync();
 
-        await Assert.That(cut.FindAll("[data-testid='diagram']").Count).IsEqualTo(0);
+        await cut.WaitForStateAsync(
+            () => cut.FindComponent<WrapPlanView>().Instance.Plan.Sections.Count == 2,
+            _planWait);
+
+        await Assert.That(cut.FindAll(Diagram).Count).IsEqualTo(1);
     }
 
     [Test]
@@ -424,16 +446,14 @@ public class PlanWrapPageTests : WrapCalBunitContext
     public async Task Reapplying_the_unit_already_in_force_leaves_the_plan_alone()
     {
         // The select only raises a change when the value actually moves, so a duplicate or
-        // replayed event lands on the no-op path instead — and must not throw away a plan that
+        // replayed event lands on the no-op path instead — and must not disturb a plan that
         // still describes the form in front of the reader.
-        var cut = Render<PlanWrap>();
-
-        await cut.Find(PlanButton).ClickAsync();
-        await Assert.That(cut.FindAll("[data-testid='diagram']").Count).IsEqualTo(1);
+        var cut = await RenderWithPlanAsync();
 
         await cut.Instance.OnUnitChangedAsync();
 
-        await Assert.That(cut.FindAll("[data-testid='diagram']").Count).IsEqualTo(1);
+        await Assert.That(cut.FindAll(Diagram).Count).IsEqualTo(1);
+        await Assert.That(cut.FindAll(PlanStale).Count).IsEqualTo(0);
     }
 
     [Test]
@@ -452,8 +472,8 @@ public class PlanWrapPageTests : WrapCalBunitContext
 
     /// <summary>
     /// MudSelect renders an overlay, not a native &lt;select&gt;, so there is nothing for bUnit's
-    /// ChangeAsync to drive. Asking the component to select the option is the same call its own
-    /// menu item makes, and it flows through the page's two-way binding.
+    /// input or change helpers to drive. Asking the component to select the option is the same
+    /// call its own menu item makes, and it flows through the page's two-way binding.
     /// </summary>
     private static Task SelectUnitAsync(IRenderedComponent<PlanWrap> cut, LengthUnit unit) =>
         cut.InvokeAsync(() => cut.FindComponent<MudSelect<LengthUnit>>().Instance.SelectOption(unit));

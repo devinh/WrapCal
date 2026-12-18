@@ -22,6 +22,10 @@ Enter the roll you have and the boxes you want to wrap:
   drawing gets, and it opens at the origin.
 - **A wrapping note per box** — which pair of the box's own sides the paper goes around.
 
+The plan is live: there is no Plan button, and a short pause after any edit refreshes it. If an
+edit makes the input invalid, the last valid plan stays on screen marked out of date while the
+field explains the problem.
+
 Units switch between inches and centimeters, converting what you have already typed.
 
 ## How the calculation works

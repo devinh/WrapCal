@@ -378,6 +378,33 @@ public class PlanWrapLogicTests
     }
 
     [Test]
+    public async Task Cuts_permuted_dimensions_from_identical_paper()
+    {
+        // The same physical box entered with its sides in a different order: 9 x 6 x 1.5 and
+        // 6 x 9 x 1.5 are one size, not two. The third box is sized so the exact solver puts one
+        // of the pair on a taller shelf than the other — without grouping on the sorted sides,
+        // that gave the two boxes different sheets (11 x 15.5 and 21.5 x 8).
+        GiftBox[] boxes =
+        [
+            new("A", 9, 6, 1.5),
+            new("B", 6, 9, 1.5),
+            new("C", 10.75, 5, 4.25),
+        ];
+
+        WrapPlan plan = PlanWrapLogic.Plan(boxes, new WrapOptions(30, 0.5)).Value;
+
+        var pieces = plan.Sections
+            .Where(section => section.ItemName is "A" or "B")
+            .Select(section => (Small: Math.Min(section.Width, section.Length),
+                Large: Math.Max(section.Width, section.Length)))
+            .ToList();
+
+        await Assert.That(pieces.Count).IsEqualTo(2);
+        await Assert.That(pieces.All(piece => Math.Abs(piece.Small - 8.0) < 1e-9)).IsTrue();
+        await Assert.That(pieces.All(piece => Math.Abs(piece.Large - 21.5) < 1e-9)).IsTrue();
+    }
+
+    [Test]
     public async Task Still_cuts_differently_sized_boxes_differently()
     {
         // The grouping is on the dimensions, not on the plan: boxes that are not the same size
@@ -455,14 +482,19 @@ public class PlanWrapLogicTests
             .Plan(boxes, new WrapOptions(60, 0.5, SearchIterations: 0)).Value;
 
         await Assert.That(firstGuess.RollLengthUsed).IsGreaterThan(searched.RollLengthUsed);
-        await Assert.That(Math.Round(searched.RollLengthUsed, 1)).IsEqualTo(67.0);
+        await Assert.That(Math.Round(searched.RollLengthUsed, 1)).IsEqualTo(66.5);
     }
 
     /// <summary>Boxes that differ from one another, so nothing can be shared between them.</summary>
     private static GiftBox[] DifferentSizes(int count) =>
     [
         .. Enumerable.Range(0, count).Select(i => new GiftBox(
-            $"Box {i + 1}", 4 + (i % 9), 3 + (i % 7), 2 + (i % 5))),
+            $"Box {i + 1}",
+            4 + (i % 9),
+            3 + (i % 7),
+            // Box 10 would otherwise be 4 x 5 x 6, a permutation of Box 3's 6 x 5 x 4, and the
+            // uniform-piece rule would make two of them share a sheet.
+            2 + (i % 5) + (i == 9 ? 2 : 0))),
     ];
 
     [Test]

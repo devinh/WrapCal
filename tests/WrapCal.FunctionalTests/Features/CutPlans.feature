@@ -77,3 +77,17 @@ Feature: Cut plans
       | Frame | 60.5  | 100.5  |
     And the cut plan should use 100.5 of roll
     And the cut plan should report 2 cuts
+
+  Scenario: The same box entered with its sides in a different order
+    Given a roll 30 cm wide with an overlap of 0.5
+    And a box "A" measuring 9 by 6 by 1.5
+    And a box "B" measuring 6 by 9 by 1.5
+    And a box "C" measuring 10.75 by 5 by 4.25
+    When I plan the wrap
+    Then the cuts should be:
+      | name | width | length |
+      | A    | 8.0   | 21.5   |
+      | B    | 21.5  | 8.0    |
+      | C    | 15.5  | 19.0   |
+    And the cut plan should use 29.5 of roll
+    And the cut plan should report 3 cuts

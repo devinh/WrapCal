@@ -76,8 +76,25 @@ html[data-boot-theme] {
     }
 
 /* Space reserved for a box field's validation message, so reporting one does not reflow the page
-   and push the Plan button down. This has to be global rather than scoped: the class lands on an
-   element MudBlazor renders, which a component's scope attribute does not reach. */
+   and push the Add box button down. This has to be global rather than scoped: the class lands on
+   an element MudBlazor renders, which a component's scope attribute does not reach. */
 .wrapcal-message-slot .mud-input-control-helper-container {
     min-height: 2.75rem;
+}
+
+/* A plan that no longer describes the form stays on screen so it does not vanish under the
+   reader, but dimmed beside the stale banner that says so. */
+.wrapcal-plan-stale {
+    opacity: 0.55;
+}
+
+/* The dark theme's surfaces are already grey, so dimming the plan there sinks it into the
+   background rather than setting it apart. Keep its contrast and take the colour out instead,
+   with a dashed warning outline to mark it as the stale one. */
+.wrapcal-theme-dark .wrapcal-plan-stale {
+    opacity: 1;
+    filter: grayscale(1);
+    outline: 2px dashed var(--mud-palette-warning);
+    outline-offset: 4px;
+    border-radius: 4px;
 }

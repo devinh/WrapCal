@@ -52,6 +52,23 @@ public class MainLayoutTests : WrapCalBunitContext
     }
 
     [Test]
+    [Arguments(null, false, "wrapcal-theme-light")]
+    [Arguments("light", true, "wrapcal-theme-light")]
+    [Arguments("dark", false, "wrapcal-theme-dark")]
+    public async Task Marks_the_content_with_the_theme_in_force(
+        string? choice, bool systemIsDark, string expectedClass)
+    {
+        // app.css has no other way to tell which theme is drawn: MudBlazor puts no class on the
+        // DOM. A dark-only rule (the stale plan treatment) selects on this.
+        SetSystemPreference(systemIsDark);
+        SetThemePreference(choice);
+
+        var cut = Render<MainLayout>(parameters => parameters.Add(p => p.Body, "page content"));
+
+        await Assert.That(cut.Find(".mud-container").GetAttribute("class")).Contains(expectedClass);
+    }
+
+    [Test]
     [Arguments("system")]
     [Arguments("light")]
     [Arguments("dark")]
