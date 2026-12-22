@@ -6,4 +6,10 @@
     <RunWorkingDirectory>$(MSBuildProjectDirectory)/..</RunWorkingDirectory>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- Cake.Sdk declares this with only a VersionOverride; restore resolves it, but the IDE's
+         ProjectData validation requires a Version on every PackageReference. -->
+    <PackageReference Update="Cake.Generator" Version="7.1.0" />
+  </ItemGroup>
+
 </Project>
