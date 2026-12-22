@@ -4,8 +4,9 @@ namespace WrapCal.Features.PlanWrap;
 
 /// <summary>
 /// Reads and writes lengths the way the form and the plan show them: millimeters in centimeters,
-/// and fractions down to 1/8 in inches. Every length is rounded up to the next mark its unit can
-/// show, so a cut is never smaller than it needs to be.
+/// and fractions down to 1/8 in inches. Typed and reported lengths round up to the next mark
+/// their unit can show, so a cut is never smaller than it needs to be; a unit conversion rounds
+/// to the nearest mark instead, so switching does not make the size grow.
 /// </summary>
 internal static class LengthFormat
 {
@@ -17,6 +18,29 @@ internal static class LengthFormat
         unit == LengthUnit.Inches
             ? CeilingToStep(value, EighthsPerInch) / EighthsPerInch
             : CeilingToStep(value, MillimetersPerCentimeter) / MillimetersPerCentimeter;
+
+    /// <summary>
+    /// Rounds a length to the nearest mark its unit can show — 1/8 in or 1 mm — and never to
+    /// zero for a positive length. Switching units uses this: rounding up made the same size
+    /// grow a step on every switch, while the nearest mark keeps an inch value intact through a
+    /// round trip and settles a centimeter value instead of creeping.
+    /// </summary>
+    public static double RoundToNearest(double value, LengthUnit unit)
+    {
+        int stepsPerUnit = unit == LengthUnit.Inches ? EighthsPerInch : MillimetersPerCentimeter;
+        double steps = Math.Round(value * stepsPerUnit, MidpointRounding.AwayFromZero);
+
+        if (value > 0 && steps < 1)
+        {
+            steps = 1;
+        }
+        else if (value < 0 && steps > -1)
+        {
+            steps = -1;
+        }
+
+        return steps / stepsPerUnit;
+    }
 
     /// <summary>
     /// Rounds a centimeter length up to the next mark of the output unit. Rounding the sheet

@@ -26,11 +26,12 @@ The plan is live: there is no Plan button, and a short pause after any edit refr
 edit makes the input invalid, the last valid plan stays on screen marked out of date while the
 field explains the problem.
 
-Units switch between inches and centimeters, converting what you have already typed. In inches,
-lengths accept fractions down to 1/8 (`4 1/8`, `1/8`); in centimeters they are decimals. Every
-size — typed, converted or reported — rounds up to the next mark its unit can show, 1/8 in or
-1 mm, so a cut is never smaller than it needs to be. Results show inch lengths as mixed fractions
-and centimeter lengths to one decimal; areas stay decimal.
+Units switch between inches and centimeters, converting what you have already typed to the
+nearest mark the new unit shows — 1/8 in or 1 mm — so switching back returns the size you started
+with. In inches, lengths accept fractions down to 1/8 (`4 1/8`, `1/8`); in centimeters they are
+decimals. Typed and reported sizes round up to the next mark their unit can show, so a cut is
+never smaller than it needs to be. Results show inch lengths as mixed fractions and centimeter
+lengths to one decimal; areas stay decimal.
 
 ## How the calculation works
 

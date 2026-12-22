@@ -88,8 +88,8 @@ public partial class PlanWrap : IDisposable
 
     /// <summary>
     /// Re-expresses every length when the unit changes, so the roll and boxes stay the same
-    /// physical size. Each converted value is rounded up to the next mark its new unit can show
-    /// — 1/8 in or 1 mm — matching what typing that value would have produced.
+    /// physical size. Each converted value lands on the nearest mark its new unit can show —
+    /// 1/8 in or 1 mm — so a switch does not grow the size and switching back restores it.
     /// </summary>
     // internal for the same reason: the select only raises a change when the value actually
     // changes, so the no-op path it guards is otherwise unreachable.
@@ -133,7 +133,7 @@ public partial class PlanWrap : IDisposable
         {
             double converted = UnitConverter.FromCm(UnitConverter.ToCm(value, from), to);
 
-            return LengthFormat.RoundUp(converted, to);
+            return LengthFormat.RoundToNearest(converted, to);
         }
     }
 

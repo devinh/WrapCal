@@ -112,18 +112,18 @@ public class PlanWrapPageTests : WrapCalBunitContext
 
         await SelectUnitAsync(cut, LengthUnit.Centimeters);
 
-        // 30in, 0.5in, and a 9 x 6 x 1.5in box, restated in centimeters and rounded up to the
-        // next millimeter: 0.5in is 1.27cm, 9in is 22.86cm, 6in is 15.24cm, 1.5in is 3.81cm.
+        // 30in, 0.5in, and a 9 x 6 x 1.5in box, restated in centimeters on the nearest
+        // millimeter: 0.5in is 1.27cm, 9in is 22.86cm, 6in is 15.24cm, 1.5in is 3.81cm.
         await Assert.That(cut.Find(RollWidth).GetAttribute("value")).IsEqualTo("76.2");
         await Assert.That(cut.Find(OverlapMargin).GetAttribute("value")).IsEqualTo("1.3");
 
         await Assert.That(cut.Find("[data-testid='box-length']").GetAttribute("value")).IsEqualTo("22.9");
-        await Assert.That(cut.Find("[data-testid='box-width']").GetAttribute("value")).IsEqualTo("15.3");
-        await Assert.That(cut.Find("[data-testid='box-height']").GetAttribute("value")).IsEqualTo("3.9");
+        await Assert.That(cut.Find("[data-testid='box-width']").GetAttribute("value")).IsEqualTo("15.2");
+        await Assert.That(cut.Find("[data-testid='box-height']").GetAttribute("value")).IsEqualTo("3.8");
     }
 
     [Test]
-    public async Task Rounds_converted_inches_up_to_the_next_eighth()
+    public async Task Rounds_converted_centimeters_to_the_nearest_eighth()
     {
         var cut = Render<PlanWrap>();
 
@@ -131,12 +131,12 @@ public class PlanWrapPageTests : WrapCalBunitContext
         await cut.Find(RollWidth).InputAsync("10");
         await SelectUnitAsync(cut, LengthUnit.Inches);
 
-        // 10 cm is 3.9370078... inches, which rounds up to 4 on the 1/8 grid.
-        await Assert.That(cut.Find(RollWidth).GetAttribute("value")).IsEqualTo("4");
+        // 10 cm is 3.9370078... inches, nearer 3 7/8 than 4.
+        await Assert.That(cut.Find(RollWidth).GetAttribute("value")).IsEqualTo("3 7/8");
     }
 
     [Test]
-    public async Task Rounds_converted_inches_up_to_the_next_millimeter()
+    public async Task Rounds_converted_inches_to_the_nearest_millimeter()
     {
         var cut = Render<PlanWrap>();
 
@@ -145,14 +145,42 @@ public class PlanWrapPageTests : WrapCalBunitContext
 
         await SelectUnitAsync(cut, LengthUnit.Centimeters);
 
-        // 1/8 in is 3.175 mm, which rounds up to 4 mm.
-        await Assert.That(cut.Find(RollWidth).GetAttribute("value")).IsEqualTo("0.4");
+        // 1/8 in is 3.175 mm, nearer 3 mm than 4.
+        await Assert.That(cut.Find(RollWidth).GetAttribute("value")).IsEqualTo("0.3");
 
-        // And 0.4 cm is 0.157... in, which rounds up to the next eighth on the way back: a
-        // conversion never shrinks a size, the same as a typed value.
         await SelectUnitAsync(cut, LengthUnit.Inches);
 
-        await Assert.That(cut.Find(RollWidth).GetAttribute("value")).IsEqualTo("1/4");
+        // And the nearest eighth brings the eighth straight back.
+        await Assert.That(cut.Find(RollWidth).GetAttribute("value")).IsEqualTo("1/8");
+    }
+
+    [Test]
+    public async Task Switching_units_repeatedly_does_not_change_the_size()
+    {
+        var cut = Render<PlanWrap>();
+
+        string[] fields =
+        [
+            RollWidth,
+            OverlapMargin,
+            "[data-testid='box-length']",
+            "[data-testid='box-width']",
+            "[data-testid='box-height']",
+        ];
+
+        string[] original =
+            [.. fields.Select(field => cut.Find(field).GetAttribute("value") ?? string.Empty)];
+
+        for (int i = 0; i < 3; i++)
+        {
+            await SelectUnitAsync(cut, LengthUnit.Centimeters);
+            await SelectUnitAsync(cut, LengthUnit.Inches);
+        }
+
+        for (int i = 0; i < fields.Length; i++)
+        {
+            await Assert.That(cut.Find(fields[i]).GetAttribute("value")).IsEqualTo(original[i]);
+        }
     }
 
     [Test]

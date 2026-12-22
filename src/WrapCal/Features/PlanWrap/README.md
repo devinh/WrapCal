@@ -139,7 +139,8 @@ been got wrong once already.
   form. Packing is quadratic in the box count and runs on the browser's only thread, so an
   uncapped list is a way to freeze the page that is drawing it.
 - **Lengths are typed and reported on the marks their unit can show — fractions down to 1/8 in
-  inches, millimeters in centimeters — and every size rounds up.** The form fields are text,
+  inches, millimeters in centimeters — and every typed or reported size rounds up.** The form
+  fields are text,
   parsed by `LengthFormat` (decimals still work in inches, and `4 1/8` and `4-1/8` are
   accepted), and a value that does not land on the grid is rounded up — `0.075` becomes `1/8`,
   `4.4` becomes `4 1/2` in inches, `22.86` becomes `22.9` in centimeters. The planner rounds
@@ -150,11 +151,13 @@ been got wrong once already.
   field shows its canonical form when left, so the snapped value is what stays on screen.
   `LengthFormat` is the one parser and formatter: the page's fields, the note, the cut plan and
   the diagram all call it.
-- **Changing the unit converts what is already typed**, rounded up to the next mark of the new
-  unit — 1/8 in or 1 mm. A round trip is not exact: an eighth of an inch is 3.175 mm, which
-  rounds up to 0.4 cm and back to 1/4 in, because a conversion, like a typed value, never
-  shrinks. The displayed plan is marked out of date until the debounced re-plan restates it in
-  the new unit.
+- **Changing the unit converts what is already typed to the nearest mark of the new unit** — 1/8
+  in or 1 mm — not upward. Rounding up here made the same box grow a step on every switch: 9 in
+  became 22.9 cm, back to 9 1/8 in, and up again. Nearest keeps every inch value intact through
+  a round trip (1/8 in ↔ 0.3 cm) and settles a centimeter value instead of creeping; a positive
+  value never rounds down to zero. A typed value still rounds up — that is the never-cut-short
+  rule — but a conversion is not a cut. The displayed plan is marked out of date until the
+  debounced re-plan restates it in the new unit.
 - **The plan is live, not submitted: there is no Plan button.** Every field is `Immediate`, so
   the model follows each keystroke; a change schedules a 300 ms debounced validate-and-plan
   (`PlanWrap.razor.cs`). The page opens with the defaults planned after the first render. The

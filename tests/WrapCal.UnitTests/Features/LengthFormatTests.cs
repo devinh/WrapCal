@@ -102,6 +102,25 @@ public class LengthFormatTests
     }
 
     [Test]
+    [Arguments(0.3175, 0.3)]
+    [Arguments(22.86, 22.9)]
+    [Arguments(15.24, 15.2)]
+    public async Task Rounds_converted_centimeters_to_the_nearest_millimeter(double cm, double expected)
+    {
+        await Assert.That(LengthFormat.RoundToNearest(cm, LengthUnit.Centimeters)).IsEqualTo(expected);
+    }
+
+    [Test]
+    [Arguments(0.03937, 0.125)]
+    [Arguments(0.1181, 0.125)]
+    [Arguments(0.125, 0.125)]
+    [Arguments(3.937, 3.875)]
+    public async Task Rounds_converted_inches_to_the_nearest_eighth(double inches, double expected)
+    {
+        await Assert.That(LengthFormat.RoundToNearest(inches, LengthUnit.Inches)).IsEqualTo(expected);
+    }
+
+    [Test]
     public async Task Rejects_text_that_is_not_a_number_or_fraction()
     {
         await Assert.That(LengthFormat.TryParse("abc", LengthUnit.Inches, out _)).IsFalse();
