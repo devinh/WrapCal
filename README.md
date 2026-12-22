@@ -26,7 +26,11 @@ The plan is live: there is no Plan button, and a short pause after any edit refr
 edit makes the input invalid, the last valid plan stays on screen marked out of date while the
 field explains the problem.
 
-Units switch between inches and centimeters, converting what you have already typed.
+Units switch between inches and centimeters, converting what you have already typed. In inches,
+lengths accept fractions down to 1/8 (`4 1/8`, `1/8`); in centimeters they are decimals. Every
+size — typed, converted or reported — rounds up to the next mark its unit can show, 1/8 in or
+1 mm, so a cut is never smaller than it needs to be. Results show inch lengths as mixed fractions
+and centimeter lengths to one decimal; areas stay decimal.
 
 ## How the calculation works
 
@@ -48,14 +52,24 @@ The fold-over is `min(p, q)` because folding closes the end face — a `p × q` 
 direction, so charging for that would cut more paper than wrapping needs.
 
 Each orientation gives up to two candidate sheets (the sheet and its transpose), kept only if the
-sheet's width fits across the roll.
+sheet's width fits across the roll. Each sheet dimension is rounded up to the next mark the output
+unit can show — 1/8 in or 1 mm — before the sheet is packed, so the strips, the positions and the
+roll length all add up to the values shown.
+
+**The paper wraps around the narrow cross-section.** Of the three orientations, the planner keeps
+the one whose axis is the box's longest side, so the paper encircles the two shorter sides and runs
+along the longest. A 4 × 1.875 × 0.075 in box is therefore wrapped around its 1.875 × 0.075 in
+width and height, with the 4 in length along the sheet — not around its 4 in length. The other two
+orientations are used only when no sheet of that orientation fits across the roll, so a box is never
+reported unwrappable just because its natural wrap is too wide.
 
 ### Which candidates are thrown away
 
 - **Duplicates**, by size.
 - **Dominated sheets**: if another sheet for the same box is no wider *and* no longer, it fits
   wherever the bigger one does without making the strip taller — so cutting the bigger one can only
-  spend paper. A 9 × 6 × 1.5 box is never offered an 8 × 30.5 sheet when 8 × 21.5 exists.
+  spend paper. On a roll too narrow for the natural wrap, a 9 × 6 × 1.5 box is never offered an
+  8 × 30.5 sheet when 8 × 21.5 exists.
 - If nothing survives, the box is reported as too wide to wrap in one sheet.
 
 **Boxes of the same size are cut from the same paper.** Three identical presents should come off

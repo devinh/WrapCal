@@ -285,6 +285,9 @@ public sealed class LayoutSteps : StepsBase
         // A point on a cut near the middle of the frame. Picked by proximity rather than by
         // document order: a mirrored layout puts the first cut at the far end, so "the first big
         // one" can sit outside the frame entirely and the pointer would never be over the drawing.
+        // The point is the center of the cut's VISIBLE part: the wheel handler scopes by the
+        // figure's bounds, and a sheet taller than the frame can put every cut's own center
+        // outside it, where the dispatched wheel would never reach the drawing.
         double[] noted = await Ui.Page.EvaluateAsync<double[]>(
             """
             () => {
@@ -301,26 +304,33 @@ public sealed class LayoutSteps : StepsBase
                 let best = -1;
                 let bestDistance = Number.MAX_VALUE;
                 let point = [0, 0];
+                let fraction = [0.5, 0.5];
 
                 [...document.querySelectorAll(".wrap-diagram g.cut rect")].forEach((cut, i) => {
                     const r = cut.getBoundingClientRect();
 
-                    if (r.width <= 12 || r.height <= 12) {
+                    const left = Math.max(r.left, frame.left);
+                    const right = Math.min(r.right, frame.right);
+                    const top = Math.max(r.top, frame.top);
+                    const bottom = Math.min(r.bottom, frame.bottom);
+
+                    if (right - left <= 12 || bottom - top <= 12) {
                         return;
                     }
 
-                    const x = r.left + (r.width / 2);
-                    const y = r.top + (r.height / 2);
+                    const x = left + ((right - left) / 2);
+                    const y = top + ((bottom - top) / 2);
                     const distance = Math.hypot(x - middleX, y - middleY);
 
                     if (distance < bestDistance) {
                         bestDistance = distance;
                         best = i;
                         point = [x, y];
+                        fraction = [(x - r.left) / r.width, (y - r.top) / r.height];
                     }
                 });
 
-                return [best, point[0], point[1]];
+                return [best, point[0], point[1], fraction[0], fraction[1]];
             }
             """);
 
@@ -338,6 +348,37 @@ public sealed class LayoutSteps : StepsBase
                 scroller.scrollTop = (scroller.scrollHeight - scroller.clientHeight) / 2;
             }
             """);
+
+    [Then("the cut label should fit inside its rectangle")]
+    public async Task ThenTheCutLabelShouldFitInsideItsRectangleAsync()
+    {
+        // The label is clipped to its cut rectangle, so any part wider than the rectangle is
+        // lost. Measured in the browser because the font's real metrics decide the fit.
+        string[] overflowed = await Ui.Page.EvaluateAsync<string[]>(
+            """
+            () => {
+                const out = [];
+
+                document.querySelectorAll(".wrap-diagram g.cut").forEach((cut, i) => {
+                    const rect = cut.querySelector("rect").getBoundingClientRect();
+
+                    cut.querySelectorAll("text tspan").forEach((line) => {
+                        const r = line.getBoundingClientRect();
+                        const fits = r.left >= rect.left - 0.5 && r.right <= rect.right + 0.5
+                            && r.top >= rect.top - 0.5 && r.bottom <= rect.bottom + 0.5;
+
+                        if (!fits) {
+                            out.push(`cut ${i} '${line.textContent}'`);
+                        }
+                    });
+                });
+
+                return out;
+            }
+            """);
+
+        await Assert.That(string.Join("; ", overflowed)).IsEqualTo(string.Empty);
+    }
 
     [Then("the drawing should sit at the left of its frame")]
     public async Task ThenTheDrawingShouldSitAtTheLeftAsync()
@@ -410,8 +451,8 @@ public sealed class LayoutSteps : StepsBase
         // The same cut, still under the same point, at the same place within it. Without the
         // correction the drawing slides out from under the pointer instead.
         await Assert.That(now[0]).IsEqualTo(1.0);
-        await Assert.That(Math.Abs(now[1] - 0.5)).IsLessThan(0.05);
-        await Assert.That(Math.Abs(now[2] - 0.5)).IsLessThan(0.05);
+        await Assert.That(Math.Abs(now[1] - noted[3])).IsLessThan(0.05);
+        await Assert.That(Math.Abs(now[2] - noted[4])).IsLessThan(0.05);
     }
 
     [Then("the zoom should read {word}")]
@@ -448,7 +489,7 @@ public sealed class LayoutSteps : StepsBase
             ? Context.Get<double[]>(CutUnderPointer)
             : null;
 
-        double[] point = noted is { Length: 3 } ? [noted[1], noted[2]] : [];
+        double[] point = noted is { Length: 5 } ? [noted[1], noted[2]] : [];
 
         for (int i = 0; i < turns; i++)
         {

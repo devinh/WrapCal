@@ -217,9 +217,9 @@ public class PlanWrapLogicTests
     [Test]
     public async Task Overlap_margin_is_exactly_the_seam_overlap()
     {
-        // A 22 x 15 x 4 book wraps around its width: the paper goes round the 22 x 4 end in
-        // 2 * (22 + 4) = 52cm and needs 15 + min(22, 4) = 19cm along the box, because half the
-        // shorter side per end is enough once the flaps meeting in the middle span the longer
+        // A 22 x 15 x 4 book wraps around the narrow 15 x 4 cross-section: the paper goes round
+        // it in 2 * (15 + 4) = 38cm and needs 22 + min(15, 4) = 26cm along the box, because half
+        // the shorter side per end is enough once the flaps meeting in the middle span the longer
         // direction. Each dimension has exactly one seam to close, so the margin is added once.
         //
         // All three sides differ on purpose. A cube cannot tell min from max — how the fold-over
@@ -229,12 +229,12 @@ public class PlanWrapLogicTests
         WrapPlan without = OneBox(new GiftBox("Book", 22, 15, 4), overlapMargin: 0);
         WrapPlan with = OneBox(new GiftBox("Book", 22, 15, 4), overlapMargin: 2);
 
-        await Assert.That(without.Sections[0].Width).IsEqualTo(52.0);
-        await Assert.That(without.Sections[0].Length).IsEqualTo(19.0);
+        await Assert.That(without.Sections[0].Width).IsEqualTo(38.0);
+        await Assert.That(without.Sections[0].Length).IsEqualTo(26.0);
 
         // Both dimensions grow by exactly the margin — not twice it.
-        await Assert.That(with.Sections[0].Width).IsEqualTo(54.0);
-        await Assert.That(with.Sections[0].Length).IsEqualTo(21.0);
+        await Assert.That(with.Sections[0].Width).IsEqualTo(40.0);
+        await Assert.That(with.Sections[0].Length).IsEqualTo(28.0);
     }
 
     private static WrapPlan OneBox(GiftBox box, double overlapMargin) =>
@@ -244,27 +244,99 @@ public class PlanWrapLogicTests
                 OutputUnit: LengthUnit.Centimeters, SearchIterations: 0)).Value;
 
     [Test]
+    public async Task Rounds_a_centimeter_sheet_up_to_the_next_millimeter_before_packing()
+    {
+        // The form snaps typed values to millimeters, but the planner accepts whatever a caller
+        // hands it. A sheet cut around 10.04 x 5 x 4.04 cm is rounded up on both dimensions —
+        // 2 * (5 + 4.04) + 0.5 = 18.58 around, 10.04 + 4.04 + 0.5 = 14.58 along — so the figures
+        // reported add up, the same as they do in inches.
+        WrapPlan plan = PlanWrapLogic.Plan(
+            [new GiftBox("Box", 10.04, 5, 4.04)],
+            new WrapOptions(15, 0.5, InputUnit: LengthUnit.Centimeters,
+                OutputUnit: LengthUnit.Centimeters, SearchIterations: 0)).Value;
+
+        await Assert.That(Math.Round(plan.Sections[0].Width, 3)).IsEqualTo(14.6);
+        await Assert.That(Math.Round(plan.Sections[0].Length, 3)).IsEqualTo(18.6);
+    }
+
+    [Test]
     public async Task Describes_the_box_sides_the_paper_goes_around()
     {
         using var culture = InvariantCulture();
 
-        // A flat book wraps about its width, so the paper encircles the 4 and 22 sides. Which
-        // sides get encircled follows the shortest sheet, and that moved when the fold-over
-        // stopped charging for the longer cross-section side: 52.5 x 19.5 now beats 38.5 x 26.5.
+        // A flat book wraps around its narrow 15 x 4 cross-section, with the 22cm length
+        // running along the sheet.
         WrapPlan book = PlanWrapLogic.Plan(
             [new GiftBox("Book", 22, 15, 4)],
             new WrapOptions(60, 0.5, SearchIterations: 0)).Value;
 
         await Assert.That(book.Sections[0].Note)
-            .IsEqualTo("Wrapped around the box's 4.0 × 22.0 cm sides.");
+            .IsEqualTo("Wrapped around the box's 15.0 × 4.0 cm sides.");
 
-        // An upright crate wraps about its height, so the paper goes around the 30 and 20 sides.
+        // A crate wraps around its narrow 20 x 10 cross-section, with the 30cm length running
+        // along the sheet.
         WrapPlan crate = PlanWrapLogic.Plan(
             [new GiftBox("Crate", 30, 20, 10)],
             new WrapOptions(50, 1, SearchIterations: 0)).Value;
 
         await Assert.That(crate.Sections[0].Note)
             .IsEqualTo("Wrapped around the box's 20.0 × 10.0 cm sides.");
+    }
+
+    [Test]
+    public async Task Wraps_around_the_narrow_width_rather_than_the_length()
+    {
+        using var culture = InvariantCulture();
+
+        // The reported case: a 4 x 1.875 x 0.075 in box was wrapped around its 4 in length
+        // (an 8.65 x 2.45 in sheet), because that sheet is the shortest down the roll. The
+        // paper belongs around the narrow 1.875 x 0.075 cross-section, running along the 4 in
+        // length: 2 * (1.875 + 0.075) + 0.5 = 4.4 in around, 4 + 0.075 + 0.5 = 4.575 in along.
+        // In inches both sizes round up to the next 1/8: 4 1/2 and 4 5/8.
+        WrapPlan plan = PlanWrapLogic.Plan(
+            [new GiftBox("Board", 4, 1.875, 0.075)],
+            new WrapOptions(
+                30, 0.5, InputUnit: LengthUnit.Inches, OutputUnit: LengthUnit.Inches)).Value;
+
+        await Assert.That(Math.Round(plan.Sections[0].Width, 3)).IsEqualTo(4.625);
+        await Assert.That(Math.Round(plan.Sections[0].Length, 3)).IsEqualTo(4.5);
+        await Assert.That(plan.Sections[0].Note)
+            .IsEqualTo("Wrapped around the box's 1 7/8 × 1/8 in sides.");
+
+        // The rule is symmetric in the box's sides: the same box entered with length and width
+        // swapped gets the same piece of paper, wrapped around the same pair of sides.
+        WrapPlan swapped = PlanWrapLogic.Plan(
+            [new GiftBox("Board", 1.875, 4, 0.075)],
+            new WrapOptions(
+                30, 0.5, InputUnit: LengthUnit.Inches, OutputUnit: LengthUnit.Inches)).Value;
+
+        await Assert.That(Math.Round(swapped.Sections[0].Width, 3)).IsEqualTo(4.625);
+        await Assert.That(Math.Round(swapped.Sections[0].Length, 3)).IsEqualTo(4.5);
+
+        // A box whose longest side is its height wraps around the two shorter sides all the
+        // same: 2 * (10 + 12) + 0.5 = 44.5 cm around, 30 + min(10, 12) + 0.5 = 40.5 cm along.
+        WrapPlan tall = PlanWrapLogic.Plan(
+            [new GiftBox("Tower", 10, 12, 30)],
+            new WrapOptions(100, 0.5, SearchIterations: 0)).Value;
+
+        await Assert.That(tall.Sections[0].Note)
+            .IsEqualTo("Wrapped around the box's 10.0 × 12.0 cm sides.");
+        await Assert.That(Math.Round(tall.Sections[0].Width, 3)).IsEqualTo(44.5);
+        await Assert.That(Math.Round(tall.Sections[0].Length, 3)).IsEqualTo(40.5);
+    }
+
+    [Test]
+    public async Task Falls_back_to_another_axis_when_the_narrow_wrap_does_not_fit_the_roll()
+    {
+        // The narrow wrap for a 9 x6 x 1.5 box is 15.5 wide and 11 long, neither of which fits
+        // a 10cm roll. The box is still wrappable by going around its length, so the preferred
+        // axis must not make it unwrappable.
+        WrapPlan plan = PlanWrapLogic.Plan(
+            [new GiftBox("Box", 9, 6, 1.5)],
+            new WrapOptions(10, 0.5, SearchIterations: 0)).Value;
+
+        await Assert.That(Math.Round(plan.Sections[0].Width, 3)).IsEqualTo(8.0);
+        await Assert.That(Math.Round(plan.Sections[0].Length, 3)).IsEqualTo(21.5);
     }
 
     [Test]
@@ -279,7 +351,7 @@ public class PlanWrapLogicTests
                 SearchIterations: 0)).Value;
 
         await Assert.That(plan.Sections[0].Note)
-            .IsEqualTo("Wrapped around the box's 2.0 × 10.0 in sides.");
+            .IsEqualTo("Wrapped around the box's 5 × 2 in sides.");
     }
 
     [Test]
@@ -333,12 +405,13 @@ public class PlanWrapLogicTests
     [Test]
     public async Task Never_offers_a_dominated_sheet()
     {
-        // A 9 x 6 x 1.5 box wrapped around its 1.5 height is 30.5 around and 8 along, and the
-        // same box wrapped around its 6 width is 21.5 around and 8 along. Both are the same
-        // width on the roll, so the 30.5 one fits wherever the 8 x 21.5 one does and can never
-        // shorten the plan — it only spends paper. It must not be offered at all.
+        // On a 10cm roll the narrow wrap (15.5 x 11) does not fit, so every axis is considered.
+        // Wrapped around its 1.5 height the box is 30.5 around and 8 along; wrapped around its
+        // 6 width it is 21.5 around and 8 along. Both are the same width on the roll, so the
+        // 30.5 one fits wherever the 8 x 21.5 one does and can never shorten the plan — it only
+        // spends paper. It must not be offered at all.
         List<PlanWrapLogic.SheetOption> options =
-            PlanWrapLogic.SheetOptions(new GiftBox("Box", 9, 6, 1.5), new WrapOptions(30, 0.5));
+            PlanWrapLogic.SheetOptions(new GiftBox("Box", 9, 6, 1.5), new WrapOptions(10, 0.5));
 
         await Assert.That(options.Any(option => Is(option.Width, 8) && Is(option.Length, 30.5)))
             .IsFalse();
@@ -346,7 +419,7 @@ public class PlanWrapLogicTests
         // The sheet that dominates it survives, along with every sheet it did not dominate.
         await Assert.That(options.Any(option => Is(option.Width, 8) && Is(option.Length, 21.5)))
             .IsTrue();
-        await Assert.That(options.Count).IsEqualTo(4);
+        await Assert.That(options.Count).IsEqualTo(1);
 
         static bool Is(double actual, double expected) => Math.Abs(actual - expected) <= 1e-9;
     }
@@ -363,7 +436,7 @@ public class PlanWrapLogicTests
         WrapPlan plan = PlanWrapLogic.Plan(boxes, new WrapOptions(30, 0.5)).Value;
 
         await Assert.That(plan.Sections.Count).IsEqualTo(3);
-        await Assert.That(Math.Round(plan.RollLengthUsed, 3)).IsEqualTo(21.5);
+        await Assert.That(Math.Round(plan.RollLengthUsed, 3)).IsEqualTo(26.5);
 
         // One piece of paper for all three. Any of them may be laid out either way round — that
         // is the same rectangle of paper, so the pair is compared unordered.
@@ -373,8 +446,8 @@ public class PlanWrapLogicTests
             .Distinct();
 
         await Assert.That(pieces.Count()).IsEqualTo(1);
-        await Assert.That(Math.Round(pieces.Single().Small, 3)).IsEqualTo(8.0);
-        await Assert.That(Math.Round(pieces.Single().Large, 3)).IsEqualTo(21.5);
+        await Assert.That(Math.Round(pieces.Single().Small, 3)).IsEqualTo(11.0);
+        await Assert.That(Math.Round(pieces.Single().Large, 3)).IsEqualTo(15.5);
     }
 
     [Test]
@@ -400,8 +473,8 @@ public class PlanWrapLogicTests
             .ToList();
 
         await Assert.That(pieces.Count).IsEqualTo(2);
-        await Assert.That(pieces.All(piece => Math.Abs(piece.Small - 8.0) < 1e-9)).IsTrue();
-        await Assert.That(pieces.All(piece => Math.Abs(piece.Large - 21.5) < 1e-9)).IsTrue();
+        await Assert.That(pieces.All(piece => Math.Abs(piece.Small - 11.0) < 1e-9)).IsTrue();
+        await Assert.That(pieces.All(piece => Math.Abs(piece.Large - 15.5) < 1e-9)).IsTrue();
     }
 
     [Test]
@@ -428,17 +501,18 @@ public class PlanWrapLogicTests
     [Test]
     public async Task Picks_the_rotation_that_shortens_the_roll()
     {
-        // An 8 x 6 x 4 box is cut from a 24.5 x 10.5 piece once the fold-over is right. Laid
-        // down 24.5 wide it needs a shelf each — twelve shelves of 10.5 — while laid down 10.5
-        // wide two fit across a 30cm roll but every strip would be 24.5 deep. One per shelf wins
-        // by 21cm of roll, so the rotation is not a detail.
+        // An 8 x 6 x 4 box is cut from a 20.5 x 12.5 piece: wrapped around the narrow 6 x 4
+        // cross-section with the 8cm length along the sheet. Laid down 20.5 wide it needs a
+        // shelf each — twelve shelves of 12.5 — while laid down 12.5 wide two fit across a 30cm
+        // roll but every strip would be 20.5 deep. Two per shelf wins by 27cm of roll, so the
+        // rotation is not a detail.
         GiftBox[] boxes = [.. Enumerable.Range(0, 12).Select(_ => new GiftBox("Tile", 8, 6, 4))];
 
         WrapPlan plan = PlanWrapLogic.Plan(boxes, new WrapOptions(30, 0.5)).Value;
 
-        await Assert.That(Math.Round(plan.RollLengthUsed, 3)).IsEqualTo(126.0);
+        await Assert.That(Math.Round(plan.RollLengthUsed, 3)).IsEqualTo(123.0);
         await Assert.That(plan.Sections.Count).IsEqualTo(12);
-        await Assert.That(plan.Sections.All(section => section.Width == 24.5)).IsTrue();
+        await Assert.That(plan.Sections.All(section => section.Width == 12.5)).IsTrue();
     }
 
     [Test]
@@ -482,7 +556,7 @@ public class PlanWrapLogicTests
             .Plan(boxes, new WrapOptions(60, 0.5, SearchIterations: 0)).Value;
 
         await Assert.That(firstGuess.RollLengthUsed).IsGreaterThan(searched.RollLengthUsed);
-        await Assert.That(Math.Round(searched.RollLengthUsed, 1)).IsEqualTo(66.5);
+        await Assert.That(Math.Round(searched.RollLengthUsed, 1)).IsEqualTo(67.5);
     }
 
     /// <summary>Boxes that differ from one another, so nothing can be shared between them.</summary>
@@ -559,12 +633,12 @@ public class PlanWrapLogicTests
         await Assert.That(result.Value.Sections.Count).IsEqualTo(8);
 
         // No iteration count: eight boxes never reach the search, so passing one would suggest
-        // it does something here. Exact values are 265 and 0.84184, identical in Debug and
+        // it does something here. Exact values are 270 and 0.825833, identical in Debug and
         // Release.
         // Rounded to survive harmless float noise, but finely enough that any real change in
         // packing quality fails the test rather than slipping through.
-        await Assert.That(Math.Round(result.Value.RollLengthUsed, 3)).IsEqualTo(265.0);
-        await Assert.That(Math.Round(result.Value.Efficiency, 6)).IsEqualTo(0.84184);
+        await Assert.That(Math.Round(result.Value.RollLengthUsed, 3)).IsEqualTo(270.0);
+        await Assert.That(Math.Round(result.Value.Efficiency, 6)).IsEqualTo(0.825833);
     }
 
     /// <summary>

@@ -21,8 +21,8 @@ Feature: Cut plans
     When I plan the wrap
     Then the cuts should be:
       | name | width | length |
-      | Book | 52.5  | 19.5   |
-    And the cut plan should use 19.5 of roll
+      | Book | 38.5  | 26.5   |
+    And the cut plan should use 26.5 of roll
 
   Scenario: A crate on a narrow roll
     Given a roll 50 cm wide with an overlap of 1
@@ -38,9 +38,9 @@ Feature: Cut plans
     And a box "Gadget" measuring 10 by 5 by 2
     When I plan the wrap
     Then the cuts should be:
-      | name   | width | length |
-      | Gadget | 24.5  | 7.5    |
-    And the cut plan should use 7.5 of roll
+      | name   | width  | length |
+      | Gadget | 14 1/2 | 12 1/2 |
+    And the cut plan should use 12.5 of roll
 
   Scenario: Two boxes side by side
     Given a roll 60 cm wide with an overlap of 0.5
@@ -49,9 +49,9 @@ Feature: Cut plans
     When I plan the wrap
     Then the cuts should be:
       | name | width | length |
-      | Book | 52.5  | 19.5   |
-      | Mug  | 40.5  | 20.5   |
-    And the cut plan should use 40.0 of roll
+      | Book | 26.5  | 38.5   |
+      | Mug  | 20.5  | 40.5   |
+    And the cut plan should use 40.5 of roll
     And the cut plan should report 2 cuts
 
   Scenario: A crate and a cube
@@ -61,9 +61,9 @@ Feature: Cut plans
     When I plan the wrap
     Then the cuts should be:
       | name  | width | length |
-      | Crate | 31.0  | 81.0   |
+      | Crate | 61.0  | 41.0   |
       | Cube  | 41.0  | 81.0   |
-    And the cut plan should use 81.0 of roll
+    And the cut plan should use 122.0 of roll
     And the cut plan should report 2 cuts
 
   Scenario: A frame and a shirt
@@ -86,8 +86,8 @@ Feature: Cut plans
     When I plan the wrap
     Then the cuts should be:
       | name | width | length |
-      | A    | 8.0   | 21.5   |
-      | B    | 21.5  | 8.0    |
-      | C    | 15.5  | 19.0   |
-    And the cut plan should use 29.5 of roll
+      | A    | 11.0  | 15.5   |
+      | B    | 15.5  | 11.0   |
+      | C    | 15.6  | 19.1   |
+    And the cut plan should use 30.1 of roll
     And the cut plan should report 3 cuts

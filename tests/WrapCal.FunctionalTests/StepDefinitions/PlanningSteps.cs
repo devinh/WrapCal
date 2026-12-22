@@ -177,12 +177,43 @@ public sealed class PlanningSteps : StepsBase
     public async Task ThenTheCutPlanShouldUseOfRollAsync(double expected)
     {
         string? text = await Ui.Page.Locator("[data-testid='roll-length']").TextContentAsync();
-        double actual = double.Parse(text?.Trim() ?? "NaN", CultureInfo.InvariantCulture);
+        double actual = ParseDisplayedLength(text);
 
-        // The page reports one decimal place; stated this way round so a failure says what it got.
+        // The page reports one decimal place in cm and eighths in inches; stated this way round
+        // so a failure says what it got.
         if (Math.Abs(actual - expected) >= 0.05)
         {
             Assert.Fail($"The plan used {actual} of roll but {expected} was expected.");
+        }
+    }
+
+    /// <summary>Reads a reported length: a decimal ("40.5") or a mixed fraction ("12 1/2").</summary>
+    private static double ParseDisplayedLength(string? text)
+    {
+        string trimmed = (text ?? string.Empty).Trim();
+
+        if (double.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out double plain))
+        {
+            return plain;
+        }
+
+        string[] parts = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        return parts.Length switch
+        {
+            1 => ParseFraction(parts[0]),
+            2 => double.Parse(parts[0], CultureInfo.InvariantCulture) + ParseFraction(parts[1]),
+            _ => double.NaN,
+        };
+
+        static double ParseFraction(string text)
+        {
+            string[] fraction = text.Split('/');
+
+            return fraction.Length == 2
+                ? double.Parse(fraction[0], CultureInfo.InvariantCulture)
+                    / double.Parse(fraction[1], CultureInfo.InvariantCulture)
+                : double.NaN;
         }
     }
 

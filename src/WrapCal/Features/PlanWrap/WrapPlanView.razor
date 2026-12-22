@@ -13,21 +13,21 @@
         <MudItem xs="6" md="3">
             <MudText Typo="Typo.caption">Roll Length Used</MudText>
             <MudText Typo="Typo.h5">
-                <span data-testid="roll-length">@Format(Plan.RollLengthUsed)</span> @UnitLabel
+                <span data-testid="roll-length">@FormatLength(Plan.RollLengthUsed)</span> @UnitLabel
             </MudText>
         </MudItem>
 
         <MudItem xs="6" md="3">
             <MudText Typo="Typo.caption">Paper Cut</MudText>
             <MudText Typo="Typo.h5">
-                <span data-testid="paper-area">@Format(Plan.PaperAreaCut)</span> @AreaLabel
+                <span data-testid="paper-area">@FormatArea(Plan.PaperAreaCut)</span> @AreaLabel
             </MudText>
         </MudItem>
 
         <MudItem xs="6" md="3">
             <MudText Typo="Typo.caption">Waste</MudText>
             <MudText Typo="Typo.h5">
-                <span data-testid="waste-area">@Format(Plan.WasteArea)</span> @AreaLabel
+                <span data-testid="waste-area">@FormatArea(Plan.WasteArea)</span> @AreaLabel
             </MudText>
         </MudItem>
 
@@ -59,10 +59,10 @@
                 {
                     <tr>
                         <td>@section.ItemName</td>
-                        <td>@Format(section.X)</td>
-                        <td>@Format(section.Y)</td>
-                        <td>@Format(section.Width)</td>
-                        <td>@Format(section.Length)</td>
+                        <td>@FormatLength(section.X)</td>
+                        <td>@FormatLength(section.Y)</td>
+                        <td>@FormatLength(section.Width)</td>
+                        <td>@FormatLength(section.Length)</td>
                         <td class="wrapcal-note">@section.Note</td>
                     </tr>
                 }
@@ -90,7 +90,9 @@
 
     private string AreaLabel => Plan.Unit == LengthUnit.Centimeters ? "cm²" : "in²";
 
-    // The culture the form's numeric fields parse in, so a figure here is spelled the same way
-    // as the field it came from.
-    private static string Format(double value) => value.ToString("F1", CultureInfo.CurrentCulture);
+    // Lengths follow the unit: one decimal in cm, a mixed fraction down to 1/8 in inches.
+    // Areas stay decimal in both — a fraction of a square inch is not a ruler mark.
+    private string FormatLength(double value) => LengthFormat.Format(value, Plan.Unit);
+
+    private static string FormatArea(double value) => value.ToString("F1", CultureInfo.CurrentCulture);
 }

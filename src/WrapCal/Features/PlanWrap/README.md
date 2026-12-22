@@ -11,6 +11,7 @@ The calculator, and the whole app.
 | `ShelfOptimum.cs` | the exact layout for small lists, and re-partitioning for long ones |
 | `PlanWrapModels.cs` | domain records |
 | `PlanWrapInput.cs` | form model and the field limits |
+| `LengthFormat.cs` | fractional inch and millimeter parsing/formatting, rounding up to 1/8 in or 1 mm |
 | `WrapPlanView.razor` | summary figures and the cut sections table |
 | `WrapPlanDiagram.razor` | the SVG cut layout |
 | `RollDirectionText.cs` | which corner the origin is, in words and in the diagram |
@@ -48,8 +49,17 @@ been got wrong once already.
   offered the 8 × 30.5 sheet, because 8 × 21.5 is the same width and nine shorter. The
   comparison needs one *strict* improvement, or two sheets a hair apart would dominate each
   other and leave the box with no option at all.
+- **The paper wraps around the narrow cross-section — the axis is the box's longest side.** A
+  4 × 1.875 × 0.075 in box belongs in a sheet that goes around its 1.875 × 0.075 width and height
+  and runs along its 4 in length; left to the packer it was cut to wrap around the 4 in length,
+  because that sheet is the shortest down the roll (2.45 in against 4.4 in). The rule is symmetric
+  in the three dimensions on purpose — permuting a box's sides is the same box and must get the
+  same sheet — and it only restricts the axis when a sheet on it fits the roll; otherwise every
+  axis is considered, so a box is never reported unwrappable for its natural wrap being too wide.
+  It is not free: the golden plan went 265 → 270 and efficiency 0.84184 → 0.825833, because the
+  packer can no longer turn a box onto a longer axis to pack tighter.
 - **The note names the box sides the paper goes around**, e.g. `Wrapped around the box's
-  4.0 × 22.0 cm sides.` It deliberately never mentions the roll: by the time anyone wraps,
+  15.0 × 4.0 cm sides.` It deliberately never mentions the roll: by the time anyone wraps,
   the sheet is cut off it and the roll is away.
 - **`WrapPlan` carries `RollWidth`, not just the length used** — the diagram has no canvas
   without it.
@@ -128,8 +138,23 @@ been got wrong once already.
   button disables at the limit, and `PlanWrapLogic` refuses more for callers that never saw the
   form. Packing is quadratic in the box count and runs on the browser's only thread, so an
   uncapped list is a way to freeze the page that is drawing it.
-- **Changing the unit converts what is already typed**, rounded to 2 decimals, and marks the
-  displayed plan out of date until the debounced re-plan restates it in the new unit.
+- **Lengths are typed and reported on the marks their unit can show — fractions down to 1/8 in
+  inches, millimeters in centimeters — and every size rounds up.** The form fields are text,
+  parsed by `LengthFormat` (decimals still work in inches, and `4 1/8` and `4-1/8` are
+  accepted), and a value that does not land on the grid is rounded up — `0.075` becomes `1/8`,
+  `4.4` becomes `4 1/2` in inches, `22.86` becomes `22.9` in centimeters. The planner rounds
+  each sheet dimension up to the next mark of the output unit before packing, so the cut table,
+  the positions, the roll length and the diagram all show values that add up; rounding only at
+  print time made a strip's rows sum to more than the roll length beneath them. Areas stay
+  decimal — a fraction of a square inch or a tenth of a square centimeter is not a ruler mark. A
+  field shows its canonical form when left, so the snapped value is what stays on screen.
+  `LengthFormat` is the one parser and formatter: the page's fields, the note, the cut plan and
+  the diagram all call it.
+- **Changing the unit converts what is already typed**, rounded up to the next mark of the new
+  unit — 1/8 in or 1 mm. A round trip is not exact: an eighth of an inch is 3.175 mm, which
+  rounds up to 0.4 cm and back to 1/4 in, because a conversion, like a typed value, never
+  shrinks. The displayed plan is marked out of date until the debounced re-plan restates it in
+  the new unit.
 - **The plan is live, not submitted: there is no Plan button.** Every field is `Immediate`, so
   the model follows each keystroke; a change schedules a 300 ms debounced validate-and-plan
   (`PlanWrap.razor.cs`). The page opens with the defaults planned after the first render. The
@@ -155,7 +180,7 @@ been got wrong once already.
   because the class lands on markup MudBlazor renders, which a component's scoped CSS cannot
   reach.
 - **Numbers the reader sees follow their culture; numbers in SVG attributes do not.**
-  `WrapPlanView.Format`, `WrapPlanDiagram.F` and the note use `CurrentCulture`, matching the
+  `LengthFormat.Format`, `WrapPlanDiagram.F` and the note use `CurrentCulture`, matching the
   form's numeric fields. `WrapPlanDiagram.N` stays invariant — it writes `viewBox` and
   coordinates, which only parse with a decimal point. Tests that assert the wording of a note
   pin the culture for exactly this reason.
@@ -185,6 +210,12 @@ been got wrong once already.
   the roll, which the CSS pins to the frame and the roll width, so it holds however long the plan
   is and cannot be made vacuous by a better packer. Both are mutation checked: dropping `flex:
   none` fails the vertical one and unclamping the horizontal `height` fails the other.
+- **Text in the drawing resets `letter-spacing`.** SVG font sizes are in drawing units, so the
+  body's typography `letter-spacing` — inherited as a computed pixel length — became about a
+  quarter of an em per character at a cut label's size and spread the label wide enough for its
+  clip path to cut it off. `.diagram-scroller svg text { letter-spacing: normal; }` is what keeps
+  the label inside its rectangle; `Layout.feature` measures the rendered label against the cut
+  rectangle in a real browser, because no component test has font metrics.
 - **Every color in the drawing comes from the palette, never from a literal.** `WrapPlanDiagram`
   is styled entirely by `--mud-palette-*`, so it is drawn in whichever theme is showing; the two
   fills that need a tint (the paper and the cut sections) are the primary color at 12%
