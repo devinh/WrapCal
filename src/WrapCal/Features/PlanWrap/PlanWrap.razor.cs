@@ -87,8 +87,9 @@ public partial class PlanWrap : IDisposable
     private void StartDebouncedUpdate() => _ = DebouncedUpdateAsync();
 
     /// <summary>
-    /// Re-expresses every length when the unit changes, so the roll and boxes stay the same physical
-    /// size; rounded to two decimals because an inch is 2.54 cm.
+    /// Re-expresses every length when the unit changes, so the roll and boxes stay the same
+    /// physical size. Each converted value lands on the nearest mark its new unit can show —
+    /// 1/8 in or 1 mm — so a switch does not grow the size and switching back restores it.
     /// </summary>
     // internal for the same reason: the select only raises a change when the value actually
     // changes, so the no-op path it guards is otherwise unreachable.
@@ -103,13 +104,21 @@ public partial class PlanWrap : IDisposable
         }
 
         _input.RollWidth = Converted(_input.RollWidth);
+        _input.RollWidthText = LengthFormat.FormatInput(_input.RollWidth, to);
+
         _input.OverlapMargin = Converted(_input.OverlapMargin);
+        _input.OverlapMarginText = LengthFormat.FormatInput(_input.OverlapMargin, to);
 
         foreach (BoxInput box in _input.Boxes)
         {
             box.Length = Converted(box.Length);
+            box.LengthText = LengthFormat.FormatInput(box.Length, to);
+
             box.Width = Converted(box.Width);
+            box.WidthText = LengthFormat.FormatInput(box.Width, to);
+
             box.Height = Converted(box.Height);
+            box.HeightText = LengthFormat.FormatInput(box.Height, to);
         }
 
         _previousUnit = to;
@@ -120,8 +129,12 @@ public partial class PlanWrap : IDisposable
         StartDebouncedUpdate();
         return Task.CompletedTask;
 
-        double Converted(double value) =>
-            Math.Round(UnitConverter.FromCm(UnitConverter.ToCm(value, from), to), 2);
+        double Converted(double value)
+        {
+            double converted = UnitConverter.FromCm(UnitConverter.ToCm(value, from), to);
+
+            return LengthFormat.RoundToNearest(converted, to);
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -227,37 +240,124 @@ public partial class PlanWrap : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    private void OnRollWidthChanged()
+    {
+        _input.RollWidth = ParseOrKeep(_input.RollWidthText, _input.RollWidth);
+        OnFieldChanged();
+    }
+
+    private void OnOverlapChanged()
+    {
+        _input.OverlapMargin = ParseOrKeep(_input.OverlapMarginText, _input.OverlapMargin);
+        OnFieldChanged();
+    }
+
+    private void OnBoxLengthChanged(BoxInput box)
+    {
+        box.Length = ParseOrKeep(box.LengthText, box.Length);
+        OnFieldChanged();
+    }
+
+    private void OnBoxWidthChanged(BoxInput box)
+    {
+        box.Width = ParseOrKeep(box.WidthText, box.Width);
+        OnFieldChanged();
+    }
+
+    private void OnBoxHeightChanged(BoxInput box)
+    {
+        box.Height = ParseOrKeep(box.HeightText, box.Height);
+        OnFieldChanged();
+    }
+
+    // Leaving a field shows the value in its canonical form — a fraction in inches, millimeters
+    // in centimeters — so a typed "0.075" is visibly the 1/8, or "22.86" the 22.9, the plan is
+    // using. Invalid text is left alone so the validation message beside it still makes sense.
+    private void NormalizeRollWidth() =>
+        Normalize(_input.RollWidthText, _input.InputUnit, value =>
+        {
+            _input.RollWidth = value;
+            _input.RollWidthText = LengthFormat.FormatInput(value, _input.InputUnit);
+        });
+
+    private void NormalizeOverlap() =>
+        Normalize(_input.OverlapMarginText, _input.InputUnit, value =>
+        {
+            _input.OverlapMargin = value;
+            _input.OverlapMarginText = LengthFormat.FormatInput(value, _input.InputUnit);
+        });
+
+    private void NormalizeBoxLength(BoxInput box) =>
+        Normalize(box.LengthText, _input.InputUnit, value =>
+        {
+            box.Length = value;
+            box.LengthText = LengthFormat.FormatInput(value, _input.InputUnit);
+        });
+
+    private void NormalizeBoxWidth(BoxInput box) =>
+        Normalize(box.WidthText, _input.InputUnit, value =>
+        {
+            box.Width = value;
+            box.WidthText = LengthFormat.FormatInput(value, _input.InputUnit);
+        });
+
+    private void NormalizeBoxHeight(BoxInput box) =>
+        Normalize(box.HeightText, _input.InputUnit, value =>
+        {
+            box.Height = value;
+            box.HeightText = LengthFormat.FormatInput(value, _input.InputUnit);
+        });
+
+    private void Normalize(string text, LengthUnit unit, Action<double> assign)
+    {
+        if (LengthFormat.TryParse(text, unit, out double value))
+        {
+            assign(value);
+        }
+    }
+
+    private double ParseOrKeep(string? text, double previous) =>
+        LengthFormat.TryParse(text, _input.InputUnit, out double value) ? value : previous;
+
     // MudBlazor declares Validation as object (it accepts several delegate shapes), so the
     // delegate type has to be supplied here rather than inferred at the call site.
-    private Func<double, string> RollWidthValidation => ValidateRollWidth;
+    private Func<string, string> RollWidthValidation => ValidateRollWidth;
 
-    private Func<double, string> OverlapValidation => ValidateOverlapMargin;
+    private Func<string, string> OverlapValidation => ValidateOverlapMargin;
 
     private Func<string, string> NameValidation => ValidateName;
 
-    private Func<double, string> LengthValidation => v => ValidateDimension(v, "Length");
+    private Func<string, string> LengthValidation => text => ValidateDimension(text, "Length");
 
-    private Func<double, string> WidthValidation => v => ValidateDimension(v, "Width");
+    private Func<string, string> WidthValidation => text => ValidateDimension(text, "Width");
 
-    private Func<double, string> HeightValidation => v => ValidateDimension(v, "Height");
+    private Func<string, string> HeightValidation => text => ValidateDimension(text, "Height");
 
     // Validation funcs return an empty string when the value is acceptable — MudBlazor shows a
     // field's message only when one is produced.
 
-    private static string ValidateRollWidth(double value) =>
-        value is < PlanWrapInput.MinRollWidth or > PlanWrapInput.MaxRollWidth
-            ? $"Roll Width must be between {PlanWrapInput.MinRollWidth} and {PlanWrapInput.MaxRollWidth}."
-            : string.Empty;
+    private string ValidateRollWidth(string? text) =>
+        ValidateLength(text, PlanWrapInput.MinRollWidth, PlanWrapInput.MaxRollWidth, "Roll Width");
 
-    private static string ValidateOverlapMargin(double value) =>
-        value is < PlanWrapInput.MinOverlap or > PlanWrapInput.MaxOverlap
-            ? $"Overlap Margin must be between {PlanWrapInput.MinOverlap} and {PlanWrapInput.MaxOverlap}."
-            : string.Empty;
+    private string ValidateOverlapMargin(string? text) =>
+        ValidateLength(text, PlanWrapInput.MinOverlap, PlanWrapInput.MaxOverlap, "Overlap Margin");
 
-    private static string ValidateDimension(double value, string label) =>
-        value is < PlanWrapInput.MinDimension or > PlanWrapInput.MaxDimension
-            ? $"{label} must be between {PlanWrapInput.MinDimension} and {PlanWrapInput.MaxDimension}."
+    private string ValidateDimension(string? text, string label) =>
+        ValidateLength(text, PlanWrapInput.MinDimension, PlanWrapInput.MaxDimension, label);
+
+    private string ValidateLength(string? text, double min, double max, string label)
+    {
+        if (!LengthFormat.TryParse(text, _input.InputUnit, out double value))
+        {
+            return _input.InputUnit == LengthUnit.Inches
+                ? $"{label} must be a number or a fraction, such as 4 1/8."
+                : $"{label} must be a number.";
+        }
+
+        return value < min || value > max
+            ? $"{label} must be between {min} and {max}."
             : string.Empty;
+    }
 
     private static string ValidateName(string? name) =>
         name is not null && name.Trim().Length > PlanWrapInput.MaxNameLength

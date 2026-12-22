@@ -28,9 +28,23 @@ public sealed class PlanWrapInput
     /// </summary>
     public const int MaxBoxCount = 100;
 
-    public double RollWidth { get; set; } = 30;
+    private const double DefaultRollWidth = 30;
+    private const double DefaultOverlapMargin = 0.5;
 
-    public double OverlapMargin { get; set; } = 0.5;
+    public double RollWidth { get; set; } = DefaultRollWidth;
+
+    /// <summary>
+    /// What the roll width field shows. The field binds to this rather than to the double so
+    /// inches can be typed as fractions; the page parses it back into <see cref="RollWidth"/>.
+    /// </summary>
+    public string RollWidthText { get; set; } =
+        LengthFormat.FormatInput(DefaultRollWidth, LengthUnit.Inches);
+
+    public double OverlapMargin { get; set; } = DefaultOverlapMargin;
+
+    /// <summary>What the overlap margin field shows; see <see cref="RollWidthText"/>.</summary>
+    public string OverlapMarginText { get; set; } =
+        LengthFormat.FormatInput(DefaultOverlapMargin, LengthUnit.Inches);
 
     public LengthUnit InputUnit { get; set; } = LengthUnit.Inches;
 
@@ -63,11 +77,24 @@ public sealed class PlanWrapInput
 /// </summary>
 public sealed class BoxInput
 {
+    private const double DefaultLength = 9;
+    private const double DefaultWidth = 6;
+    private const double DefaultHeight = 1.5;
+
     public string? Name { get; set; }
 
-    public double Length { get; set; } = 9;
+    public double Length { get; set; } = DefaultLength;
 
-    public double Width { get; set; } = 6;
+    public string LengthText { get; set; } =
+        LengthFormat.FormatInput(DefaultLength, LengthUnit.Inches);
 
-    public double Height { get; set; } = 1.5;
+    public double Width { get; set; } = DefaultWidth;
+
+    public string WidthText { get; set; } =
+        LengthFormat.FormatInput(DefaultWidth, LengthUnit.Inches);
+
+    public double Height { get; set; } = DefaultHeight;
+
+    public string HeightText { get; set; } =
+        LengthFormat.FormatInput(DefaultHeight, LengthUnit.Inches);
 }

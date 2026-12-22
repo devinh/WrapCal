@@ -112,17 +112,18 @@ public class PlanWrapPageTests : WrapCalBunitContext
 
         await SelectUnitAsync(cut, LengthUnit.Centimeters);
 
-        // 30in, 0.5in, and a 9 x 6 x 1.5in box, all restated in centimeters.
+        // 30in, 0.5in, and a 9 x 6 x 1.5in box, restated in centimeters on the nearest
+        // millimeter: 0.5in is 1.27cm, 9in is 22.86cm, 6in is 15.24cm, 1.5in is 3.81cm.
         await Assert.That(cut.Find(RollWidth).GetAttribute("value")).IsEqualTo("76.2");
-        await Assert.That(cut.Find(OverlapMargin).GetAttribute("value")).IsEqualTo("1.27");
+        await Assert.That(cut.Find(OverlapMargin).GetAttribute("value")).IsEqualTo("1.3");
 
-        await Assert.That(cut.Find("[data-testid='box-length']").GetAttribute("value")).IsEqualTo("22.86");
-        await Assert.That(cut.Find("[data-testid='box-width']").GetAttribute("value")).IsEqualTo("15.24");
-        await Assert.That(cut.Find("[data-testid='box-height']").GetAttribute("value")).IsEqualTo("3.81");
+        await Assert.That(cut.Find("[data-testid='box-length']").GetAttribute("value")).IsEqualTo("22.9");
+        await Assert.That(cut.Find("[data-testid='box-width']").GetAttribute("value")).IsEqualTo("15.2");
+        await Assert.That(cut.Find("[data-testid='box-height']").GetAttribute("value")).IsEqualTo("3.8");
     }
 
     [Test]
-    public async Task Rounds_converted_lengths_to_two_decimals()
+    public async Task Rounds_converted_centimeters_to_the_nearest_eighth()
     {
         var cut = Render<PlanWrap>();
 
@@ -130,8 +131,128 @@ public class PlanWrapPageTests : WrapCalBunitContext
         await cut.Find(RollWidth).InputAsync("10");
         await SelectUnitAsync(cut, LengthUnit.Inches);
 
-        // 10 cm is 3.9370078... inches.
-        await Assert.That(cut.Find(RollWidth).GetAttribute("value")).IsEqualTo("3.94");
+        // 10 cm is 3.9370078... inches, nearer 3 7/8 than 4.
+        await Assert.That(cut.Find(RollWidth).GetAttribute("value")).IsEqualTo("3 7/8");
+    }
+
+    [Test]
+    public async Task Rounds_converted_inches_to_the_nearest_millimeter()
+    {
+        var cut = Render<PlanWrap>();
+
+        await cut.Find(RollWidth).InputAsync("1/8");
+        await cut.Find(RollWidth).BlurAsync();
+
+        await SelectUnitAsync(cut, LengthUnit.Centimeters);
+
+        // 1/8 in is 3.175 mm, nearer 3 mm than 4.
+        await Assert.That(cut.Find(RollWidth).GetAttribute("value")).IsEqualTo("0.3");
+
+        await SelectUnitAsync(cut, LengthUnit.Inches);
+
+        // And the nearest eighth brings the eighth straight back.
+        await Assert.That(cut.Find(RollWidth).GetAttribute("value")).IsEqualTo("1/8");
+    }
+
+    [Test]
+    public async Task Switching_units_repeatedly_does_not_change_the_size()
+    {
+        var cut = Render<PlanWrap>();
+
+        string[] fields =
+        [
+            RollWidth,
+            OverlapMargin,
+            "[data-testid='box-length']",
+            "[data-testid='box-width']",
+            "[data-testid='box-height']",
+        ];
+
+        string[] original =
+            [.. fields.Select(field => cut.Find(field).GetAttribute("value") ?? string.Empty)];
+
+        for (int i = 0; i < 3; i++)
+        {
+            await SelectUnitAsync(cut, LengthUnit.Centimeters);
+            await SelectUnitAsync(cut, LengthUnit.Inches);
+        }
+
+        for (int i = 0; i < fields.Length; i++)
+        {
+            await Assert.That(cut.Find(fields[i]).GetAttribute("value")).IsEqualTo(original[i]);
+        }
+    }
+
+    [Test]
+    public async Task Rounds_cm_input_up_to_the_next_millimeter_when_the_field_is_left()
+    {
+        var cut = Render<PlanWrap>();
+
+        await SelectUnitAsync(cut, LengthUnit.Centimeters);
+        await cut.Find(RollWidth).InputAsync("12.34");
+        await cut.Find(RollWidth).BlurAsync();
+
+        await Assert.That(cut.Find(RollWidth).GetAttribute("value")).IsEqualTo("12.4");
+
+        await cut.Find(BoxHeight).InputAsync("0.05");
+        await cut.Find(BoxHeight).BlurAsync();
+
+        // 0.05 cm is just over no millimeter at all, so it snaps to the smallest one — which is
+        // also the lower limit, so the field is accepted.
+        await Assert.That(cut.Find(BoxHeight).GetAttribute("value")).IsEqualTo("0.1");
+        await Assert.That(cut.Markup.Contains("Height must be between")).IsFalse();
+    }
+
+    [Test]
+    public async Task Accepts_a_fraction_in_an_inch_field()
+    {
+        var cut = Render<PlanWrap>();
+
+        await cut.Find(RollWidth).InputAsync("30 1/8");
+        await cut.Find(RollWidth).BlurAsync();
+
+        await Assert.That(cut.Find(RollWidth).GetAttribute("value")).IsEqualTo("30 1/8");
+
+        await cut.WaitForStateAsync(
+            () => Math.Abs(cut.FindComponent<WrapPlanView>().Instance.Plan.RollWidth - 30.125) < 1e-6,
+            _planWait);
+    }
+
+    [Test]
+    public async Task Shows_a_typed_decimal_as_the_next_eighth_when_the_field_is_left()
+    {
+        var cut = Render<PlanWrap>();
+
+        await cut.Find(BoxHeight).InputAsync("0.075");
+        await cut.Find(BoxHeight).BlurAsync();
+
+        await Assert.That(cut.Find(BoxHeight).GetAttribute("value")).IsEqualTo("1/8");
+    }
+
+    [Test]
+    public async Task Reports_text_that_is_not_a_number_or_fraction()
+    {
+        var cut = Render<PlanWrap>();
+
+        await cut.Find(RollWidth).InputAsync("abc");
+        await cut.Find(RollWidth).BlurAsync();
+
+        await Assert.That(cut.Markup).Contains("Roll Width must be a number or a fraction, such as 4 1/8.");
+    }
+
+    [Test]
+    public async Task Shows_inch_lengths_in_the_plan_as_fractions()
+    {
+        var cut = await RenderWithPlanAsync();
+
+        // Defaults: 9 x 6 x 1 1/2 in box on a 30 in roll, 1/2 in overlap. The sheet wraps around
+        // the 6 x 1 1/2 cross-section: 2 * (6 + 1.5) + 0.5 = 15 1/2 around, 9 + 1.5 + 0.5 = 11
+        // along.
+        string table = cut.Find(Sections).TextContent ?? string.Empty;
+
+        await Assert.That(table).Contains("15 1/2");
+        await Assert.That(table).Contains("11");
+        await Assert.That(cut.Find("[data-testid='roll-length']").TextContent).IsEqualTo("11");
     }
 
     [Test]
@@ -344,7 +465,10 @@ public class PlanWrapPageTests : WrapCalBunitContext
 
         await Assert.That(cut.Markup).Contains("Length must be between 0.1 and 1000.");
 
-        await cut.Find(BoxWidth).InputAsync("0.05");
+        // On a 1 mm grid the smallest positive centimeter value is the lower limit itself, so
+        // the limit is crossed from below only by a negative value.
+        await SelectUnitAsync(cut, LengthUnit.Centimeters);
+        await cut.Find(BoxWidth).InputAsync("-0.1");
         await cut.Find(BoxWidth).BlurAsync();
 
         await Assert.That(cut.Markup).Contains("Width must be between 0.1 and 1000.");

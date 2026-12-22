@@ -513,7 +513,7 @@ else
     private static string N(double value) =>
         (value == 0 ? 0d : value).ToString("0.###", CultureInfo.InvariantCulture);
 
-    // Text the reader sees, so it follows their culture; N() stays invariant because it writes
-    // SVG attributes, which only parse with a decimal point.
-    private static string F(double value) => value.ToString("F1", CultureInfo.CurrentCulture);
+    // Text the reader sees, so it follows their unit and culture; N() stays invariant because it
+    // writes SVG attributes, which only parse with a decimal point.
+    private string F(double value) => LengthFormat.Format(value, Plan.Unit);
 }

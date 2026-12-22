@@ -82,6 +82,14 @@
     vector-effect: non-scaling-stroke;
 }
 
+/* Text in the drawing is sized in drawing units, not pixels, so the body's typography
+   letter-spacing — a computed length in px — becomes a huge fraction of an em here: it spread
+   a cut's label by about a quarter of an em a character, wide enough for the clip to cut it off.
+   The drawing asks for no extra tracking at all. */
+.diagram-scroller svg text {
+    letter-spacing: normal;
+}
+
 .cut text {
     fill: var(--mud-palette-text-primary, #1a1a1a);
     pointer-events: none;

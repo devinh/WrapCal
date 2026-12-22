@@ -1,4 +1,3 @@
-using System.Globalization;
 using WrapCal.Common;
 
 namespace WrapCal.Features.PlanWrap;
@@ -181,15 +180,15 @@ public static class PlanWrapLogic
         double second = UnitConverter.FromCm(dimensions[(axisIndex + 2) % 3], unit);
         string label = unit == LengthUnit.Centimeters ? "cm" : "in";
 
-        return $"Wrapped around the box's {One(first)} × {One(second)} {label} sides.";
+        return $"Wrapped around the box's {LengthFormat.Format(first, unit)} × "
+            + $"{LengthFormat.Format(second, unit)} {label} sides.";
     }
 
-    // The user's culture, not the invariant one: the form's numeric fields parse in the culture
-    // the app runs under, so a note written with a decimal point beside fields showing a decimal
-    // comma would be the same number spelled two ways on one screen.
-    private static string One(double value) => value.ToString("F1", CultureInfo.CurrentCulture);
-
-    /// <summary>Every distinct sheet size that wraps this box and fits across the roll.</summary>
+    /// <summary>
+    /// Every distinct sheet size that wraps this box and fits across the roll, narrowed to the
+    /// axis along the box's longest side — the narrowest cross-section — when any sheet on that
+    /// axis fits.
+    /// </summary>
     internal static List<SheetOption> SheetOptions(GiftBox box, WrapOptions options)
     {
         double[] dimensions = [box.Length, box.Width, box.Height];
@@ -217,6 +216,13 @@ public static class PlanWrapLogic
             // a book — the fold-over allowance is min(p, q), not max(p, q).
             double axisLength = axis + Math.Min(p, q) + options.OverlapMargin;
 
+            // The sheet is cut to the next mark the output unit can show — 1/8 in or 1 mm — so
+            // every figure in the plan is one a ruler can mark. Rounding the sheet before it is
+            // packed — rather than only when it is printed — keeps the strips, the positions and
+            // the roll length adding up to what the reader sees.
+            circumference = LengthFormat.RoundUpCm(circumference, options.OutputUnit);
+            axisLength = LengthFormat.RoundUpCm(axisLength, options.OutputUnit);
+
             if (circumference <= options.RollWidth + 1e-9)
             {
                 result.Add(new SheetOption(circumference, axisLength, axisIndex));
@@ -228,9 +234,31 @@ public static class PlanWrapLogic
             }
         }
 
+        // The paper wraps around the narrowest cross-section — the two shorter sides — with the
+        // longest side running along the sheet. Left to the packer, the shortest strip wins
+        // instead: a sheet wrapping around the long side puts that long side across the roll and
+        // only a short dimension down it, so a 4 x 1.875 x 0.075 in box was cut to wrap around
+        // its 4 in length rather than its 1.875 in width. The rule is symmetric in the three
+        // dimensions on purpose: permuting a box's sides describes the same box, and must get
+        // the same sheet. Only when no sheet on that axis fits the roll are the other axes
+        // considered at all, so a box is never reported unwrappable because its natural sheet
+        // is too wide.
+        int longest = 0;
+
+        for (int i = 1; i < 3; i++)
+        {
+            if (dimensions[i] > dimensions[longest])
+            {
+                longest = i;
+            }
+        }
+
+        List<SheetOption> preferred = [.. result.Where(option => option.Axis == longest)];
+        List<SheetOption> candidates = preferred.Count > 0 ? preferred : result;
+
         List<SheetOption> distinct =
         [
-            .. result
+            .. candidates
                 .GroupBy(option => (Math.Round(option.Width, 6), Math.Round(option.Length, 6)))
                 .Select(group => group.First()),
         ];

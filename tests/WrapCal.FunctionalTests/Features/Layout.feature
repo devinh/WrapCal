@@ -122,6 +122,15 @@ Feature: Layout stability
       | Left | Top   |
       | Top  | Right |
 
+  Scenario: A cut label fits inside its rectangle
+    # The label is clipped to its cut, so anything wider than the rectangle loses characters.
+    # The body's letter-spacing, inherited as a pixel length into SVG text sized in drawing
+    # units, once spread this label by a quarter of an em a character and clipped it.
+    Given a roll 30 in wide with an overlap of 0.5
+    And a box "Box" measuring 4 by 1.875 by 0.75
+    When I plan the wrap
+    Then the cut label should fit inside its rectangle
+
   Scenario Outline: The drawing hugs the left of its frame
     Given a roll 30 cm wide with an overlap of 0.5
     And 2 identical boxes measuring 8 by 6 by 4
