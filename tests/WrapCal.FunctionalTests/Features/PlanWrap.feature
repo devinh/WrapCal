@@ -45,10 +45,13 @@ Feature: Wrap planning
 
   Scenario: A stray character is dropped even when the number stays the same
     Given the plan page
-    When I type "9`" into the box length
+    When I note the plan's input revision
+    And I type "`" at the end of the box length
     Then the box length field should read "9"
+    And the plan's input revision should be unchanged
     When I type "`" into the roll width
     Then the roll width field should read "30"
+    And the plan's input revision should be unchanged
 
   Scenario: Adding a box focuses its name field
     Given the plan page

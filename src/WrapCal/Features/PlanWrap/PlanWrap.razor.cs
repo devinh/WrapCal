@@ -312,10 +312,10 @@ public partial class PlanWrap : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private async Task OnRollWidthChangedAsync()
+    private async Task OnRollWidthChangedAsync(string? typed)
     {
-        if (await FilterFieldAsync(
-                _input.RollWidthText, _rollWidthField, text => _input.RollWidthText = text))
+        if (!await FilterFieldAsync(
+                typed, _input.RollWidthText, _rollWidthField, text => _input.RollWidthText = text))
         {
             return;
         }
@@ -324,10 +324,13 @@ public partial class PlanWrap : IDisposable
         OnFieldChanged();
     }
 
-    private async Task OnOverlapChangedAsync()
+    private async Task OnOverlapChangedAsync(string? typed)
     {
-        if (await FilterFieldAsync(
-                _input.OverlapMarginText, _overlapField, text => _input.OverlapMarginText = text))
+        if (!await FilterFieldAsync(
+                typed,
+                _input.OverlapMarginText,
+                _overlapField,
+                text => _input.OverlapMarginText = text))
         {
             return;
         }
@@ -336,10 +339,10 @@ public partial class PlanWrap : IDisposable
         OnFieldChanged();
     }
 
-    private async Task OnBoxLengthChangedAsync(int index, BoxInput box)
+    private async Task OnBoxLengthChangedAsync(int index, BoxInput box, string? typed)
     {
-        if (await FilterFieldAsync(
-                box.LengthText, _lengthFields[index], text => box.LengthText = text))
+        if (!await FilterFieldAsync(
+                typed, box.LengthText, _lengthFields[index], text => box.LengthText = text))
         {
             return;
         }
@@ -348,10 +351,10 @@ public partial class PlanWrap : IDisposable
         OnFieldChanged();
     }
 
-    private async Task OnBoxWidthChangedAsync(int index, BoxInput box)
+    private async Task OnBoxWidthChangedAsync(int index, BoxInput box, string? typed)
     {
-        if (await FilterFieldAsync(
-                box.WidthText, _widthFields[index], text => box.WidthText = text))
+        if (!await FilterFieldAsync(
+                typed, box.WidthText, _widthFields[index], text => box.WidthText = text))
         {
             return;
         }
@@ -360,10 +363,10 @@ public partial class PlanWrap : IDisposable
         OnFieldChanged();
     }
 
-    private async Task OnBoxHeightChangedAsync(int index, BoxInput box)
+    private async Task OnBoxHeightChangedAsync(int index, BoxInput box, string? typed)
     {
-        if (await FilterFieldAsync(
-                box.HeightText, _heightFields[index], text => box.HeightText = text))
+        if (!await FilterFieldAsync(
+                typed, box.HeightText, _heightFields[index], text => box.HeightText = text))
         {
             return;
         }
@@ -377,30 +380,38 @@ public partial class PlanWrap : IDisposable
     /// component when anything was removed. A focused MudTextField keeps the reader's in-progress
     /// text unless its Value parameter actually changes, and filtering "30`" back to "30" leaves
     /// the value equal to what was already rendered — so without SetTextAsync the stray character
-    /// stayed on screen until the next edit changed the value. Returns true when the field was
-    /// re-set; its own ValueChanged then runs this handler again with the cleaned text.
+    /// stayed on screen until the next edit changed the value. Returns false when the cleaned text
+    /// is the same as the field already held, so a rejected character alone neither marks the plan
+    /// stale nor rebuilds it. SetTextAsync re-enters the setter with the cleaned text; by then the
+    /// property holds it, so that echo takes this same early return.
     /// </summary>
     private static async Task<bool> FilterFieldAsync(
         string? typed,
+        string? previous,
         MudTextField<string>? field,
         Action<string> assign)
     {
         string filtered = LengthFormat.FilterInput(typed);
+        bool changed = filtered != previous;
 
-        if (filtered == typed)
+        if (filtered != typed)
         {
-            return false;
+            if (changed)
+            {
+                assign(filtered);
+            }
+
+            if (field is not null)
+            {
+                await field.SetTextAsync(filtered);
+            }
+        }
+        else if (changed)
+        {
+            assign(filtered);
         }
 
-        assign(filtered);
-
-        if (field is null)
-        {
-            return false;
-        }
-
-        await field.SetTextAsync(filtered);
-        return true;
+        return changed;
     }
 
     // Leaving a field shows the value in its canonical form — a fraction in inches, millimeters

@@ -188,7 +188,9 @@ been got wrong once already.
   the lower range bounds are exercised. A focused `MudTextField` keeps the reader's in-progress
   text unless its `Value` parameter actually changes, so stripping a character that leaves the
   number unchanged (a backtick after `30`) is pushed back with `SetTextAsync` — assigning the bound
-  string alone left the stray character on screen until the next edit. The filter runs after the
+  string alone left the stray character on screen until the next edit. When the cleaned text
+  equals what the field already held, the handler returns without touching the plan: a rejected
+  character alone must not mark the plan stale or rebuild the layout. The filter runs after the
   field has taken the text, so stripping a character from the middle of a value puts the caret at
   the end; valid edits leave the value untouched and do not move it.
 - **Validation reports when a field is left, or when the debounce settles.** Fields are
