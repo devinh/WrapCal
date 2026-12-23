@@ -129,6 +129,19 @@ public class LengthFormatTests
         await Assert.That(LengthFormat.TryParse("", LengthUnit.Inches, out _)).IsFalse();
     }
 
+    [Test]
+    public async Task Filters_a_length_field_to_the_characters_a_length_uses()
+    {
+        await Assert.That(LengthFormat.FilterInput("4 1/8")).IsEqualTo("4 1/8");
+        await Assert.That(LengthFormat.FilterInput("4-1/8")).IsEqualTo("4-1/8");
+        await Assert.That(LengthFormat.FilterInput("12.5")).IsEqualTo("12.5");
+        await Assert.That(LengthFormat.FilterInput("9`")).IsEqualTo("9");
+        await Assert.That(LengthFormat.FilterInput("4` 1/8")).IsEqualTo("4 1/8");
+        await Assert.That(LengthFormat.FilterInput("a1b2")).IsEqualTo("12");
+        await Assert.That(LengthFormat.FilterInput("`")).IsEqualTo("");
+        await Assert.That(LengthFormat.FilterInput(null)).IsEqualTo("");
+    }
+
     private static IDisposable InvariantCulture()
     {
         CultureInfo previous = CultureInfo.CurrentCulture;

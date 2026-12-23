@@ -169,6 +169,34 @@ public class WrapPlanDiagramTests : WrapCalBunitContext
     }
 
     [Test]
+    [Arguments(RollDirection.Up, "16 × 8 in")]
+    [Arguments(RollDirection.Down, "16 × 8 in")]
+    [Arguments(RollDirection.Left, "8 × 16 in")]
+    [Arguments(RollDirection.Right, "8 × 16 in")]
+    public async Task Flips_the_cut_dimensions_when_the_roll_runs_sideways(
+        RollDirection direction, string expected)
+    {
+        // A 16 × 8 sheet (across the roll × along it) reads width then height as it is drawn, so
+        // the sideways layouts — which transpose the rectangle — swap the two numbers.
+        var plan = new WrapPlan(
+            [new CutSection("Box", 0, 0, 16, 8, string.Empty)],
+            RollWidth: 40,
+            RollLengthUsed: 8,
+            PaperAreaCut: 128,
+            WasteArea: 192,
+            Efficiency: 0.4,
+            LengthUnit.Inches);
+
+        var cut = Render<WrapPlanDiagram>(parameters => parameters
+            .Add(p => p.Plan, plan)
+            .Add(p => p.Direction, direction));
+
+        string dimensions = cut.FindAll("g.cut text tspan")[1].TextContent;
+
+        await Assert.That(dimensions).IsEqualTo(expected);
+    }
+
+    [Test]
     public async Task Draws_the_paper_at_the_plan_s_roll_width()
     {
         WrapPlan plan = OneBoxPlan();

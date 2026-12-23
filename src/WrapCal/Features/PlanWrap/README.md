@@ -115,6 +115,12 @@ been got wrong once already.
   orientation change costing paper and buying nothing. Do not make paper area the primary cost:
   at a fixed length that metric always prefers the *largest* legal sheet, rewarding a box
   wrapped in three sheets' worth of paper.
+- **Shelves are laid down largest first.** The shelf carrying the largest sheet, by area, is cut
+  from the start of the roll, so the biggest unused gaps are left at the far end rather than the
+  near one, and the order the boxes were typed in does not decide where their paper lands. It is
+  an ordering of the solved shelves — applied in `PlanWrapLogic.Plan` after `ShelfPacker.Solve` —
+  so it changes neither the roll length nor the paper cut. Ties go to the taller shelf, then to
+  the solver's own order.
 - **The iteration count is capped by a work budget, not just by `SearchIterations`.**
   `SearchWorkBudget / boxes.Count` bounds the whole run, so a short list gets every iteration it
   asked for and a long one trades iterations for staying responsive. Do not "fix" it back to a
@@ -175,6 +181,13 @@ been got wrong once already.
   deliberately no second copy to drift. `PlanWrapLogic` keeps its own guards for callers that
   bypass the form, and where it needs a limit the form also applies — the box count — it reads
   the same `const` rather than restating the number.
+- **Length fields keep only the characters a length can be written with** — digits, `.`, `/`,
+  the hyphen of `4-1/8` and the space before a fraction — filtered by `LengthFormat.FilterInput`
+  as each edit arrives, so a stray backtick or letter never stays in the field to be reported
+  later. The hyphen stays because `4-1/8` is an accepted form and because negative input is how
+  the lower range bounds are exercised. The filter runs after the field has taken the text, so
+  stripping a character from the middle of a value puts the caret at the end; valid edits leave
+  the value untouched and do not move it.
 - **Validation reports when a field is left, or when the debounce settles.** Fields are
   `Immediate`, so MudBlazor's validation delay and the page's debounce keep it off every
   keystroke; leaving the field still reports at once. Box fields carry `HelperText=" "` and the
@@ -187,6 +200,12 @@ been got wrong once already.
   form's numeric fields. `WrapPlanDiagram.N` stays invariant — it writes `viewBox` and
   coordinates, which only parse with a decimal point. Tests that assert the wording of a note
   pin the culture for exactly this reason.
+- **Box fields are ordered width, length, height, and a new row takes focus by itself.** Adding a
+  box focuses the new row's name field so typing can start at once, and tabbing forward off the
+  last row's delete button adds another row and focuses its name too — the whole list can be
+  typed without the mouse. The tab is caught on the wrapper around the delete button's keydown
+  and the focusout that follows it, because adding on keydown lets the browser's own Tab move
+  take focus straight back off the new row.
 - **Every interactive control carries a `data-testid`**: `roll-width`, `overlap-margin`,
   `roll-options`, `unit-select`, `boxes`, `box-row`, `box-name`, `box-length`, `box-width`,
   `box-height`, `add-box`, `remove-box`, `plan-status`, `plan-stale`, `plan-error`,
@@ -271,6 +290,11 @@ been got wrong once already.
   deliberate: a true rotation would turn the box labels with the drawing, and Up is 180°,
   so labels would render upside-down. Keeping text upright in all four directions is worth
   the transpose. The plan itself is identical either way.
+- **A cut label names the sheet as it is drawn, so its two dimensions flip with Left/Right.**
+  `WrapPlanDiagram.Dimensions` reads the drawn rectangle (`box.W × box.H`) rather than the
+  section's plan width and length, so a 16 × 8 sheet on Top becomes 8 × 16 on Left and Right —
+  width then height, matching the rectangle it sits in. The Cut Plan table keeps plan
+  coordinates (X across the roll, Y along it); only the drawing and its labels turn.
 
 ## Zoom
 

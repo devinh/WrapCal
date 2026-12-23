@@ -38,6 +38,46 @@ Feature: Wrap planning
     Then I should see a validation message about the length
     And the plan should be marked out of date
 
+  Scenario: A length field drops characters a length cannot hold
+    Given the plan page
+    When I type "4` 1/8" into the box length
+    Then the box length field should read "4 1/8"
+
+  Scenario: Adding a box focuses its name field
+    Given the plan page
+    When I add a box
+    Then the plan page should have 2 box rows
+    And the new box's name field should have focus
+
+  Scenario: Tabbing past the last row's remove button adds a box
+    Given the plan page
+    When I add a box
+    And I tab from the last box's remove button
+    Then the plan page should have 3 box rows
+    And the new box's name field should have focus
+
+  Scenario: Shift-tabbing off the last remove button does not add a box
+    Given the plan page
+    When I add a box
+    And I shift-tab from the last box's remove button
+    Then the last box's height field should have focus
+    And the plan page should have 2 box rows
+
+  Scenario: Clicking away from the last remove button does not add a box
+    Given the plan page
+    When I add a box
+    And I focus the last box's remove button and click the first box's name field
+    Then the first box's name field should have focus
+    And the plan page should have 2 box rows
+
+  Scenario: The cut dimensions flip when the roll runs sideways
+    Given a roll 30 in wide with an overlap of 0.5
+    And a box "Box" measuring 8 by 4 by 2
+    When I plan the wrap
+    Then the cut label should say "12 1/2 × 10 1/2 in"
+    When I set the roll orientation to Left
+    Then the cut label should say "10 1/2 × 12 1/2 in"
+
   Scenario: A roll too narrow to use is reported on its own field
     Given a roll 0.5 cm wide with an overlap of 0.5
     And a box "Book" measuring 8 by 6 by 2

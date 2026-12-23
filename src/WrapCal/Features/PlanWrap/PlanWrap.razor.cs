@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 using MudBlazor;
 using WrapCal.Common;
 
@@ -15,6 +17,14 @@ public partial class PlanWrap : IDisposable
     private readonly PlanWrapInput _input = new();
 
     private MudForm _form = default!;
+
+    // One per row, so a newly added row's name can be focused after it renders. Indexed by row
+    // rather than keyed by BoxInput because the markup addresses rows by index.
+    private readonly MudTextField<string>?[] _nameFields =
+        new MudTextField<string>?[PlanWrapInput.MaxBoxCount];
+
+    private int? _focusNameIndex;
+    private bool _tabbingForwardFromLastDelete;
 
     private WrapPlan? _plan;
     private string? _error;
@@ -56,6 +66,34 @@ public partial class PlanWrap : IDisposable
         _input.Boxes.Add(new BoxInput());
         MarkInputChanged();
         StartDebouncedUpdate();
+        _focusNameIndex = _input.Boxes.Count - 1;
+    }
+
+    /// <summary>
+    /// Tabbing off the last row's delete button continues the form with a new row, so a whole
+    /// list can be typed without reaching for the mouse. The row is added on the focusout that
+    /// follows a forward Tab rather than on the keydown, so the browser's own focus move has
+    /// already happened and cannot take focus back off the new row's name field.
+    /// </summary>
+    private void OnDeleteKeyDown(int index, KeyboardEventArgs args)
+    {
+        _tabbingForwardFromLastDelete =
+            index == _input.Boxes.Count - 1 && args.Key == "Tab" && !args.ShiftKey;
+    }
+
+    private void OnDeleteFocusOut(int index)
+    {
+        if (!_tabbingForwardFromLastDelete)
+        {
+            return;
+        }
+
+        _tabbingForwardFromLastDelete = false;
+
+        if (index == _input.Boxes.Count - 1)
+        {
+            AddBox();
+        }
     }
 
     private void RemoveBox(int index)
@@ -63,6 +101,7 @@ public partial class PlanWrap : IDisposable
         if (_input.Boxes.Count > 1)
         {
             _input.Boxes.RemoveAt(index);
+            _tabbingForwardFromLastDelete = false;
             MarkInputChanged();
             StartDebouncedUpdate();
         }
@@ -146,6 +185,28 @@ public partial class PlanWrap : IDisposable
             // the first paint is not blocked.
             await UpdatePlanAsync();
             RenderIfAlive();
+        }
+
+        if (_focusNameIndex is { } focusIndex)
+        {
+            _focusNameIndex = null;
+
+            if (focusIndex >= 0 && focusIndex < _nameFields.Length
+                && _nameFields[focusIndex] is { } nameField)
+            {
+                try
+                {
+                    await nameField.FocusAsync();
+                }
+                catch (JSException ex)
+                {
+                    JsInteropLog.Failure("focusNameField", ex);
+                }
+                catch (OperationCanceledException ex)
+                {
+                    JsInteropLog.Failure("focusNameField", ex);
+                }
+            }
         }
     }
 
@@ -242,30 +303,35 @@ public partial class PlanWrap : IDisposable
 
     private void OnRollWidthChanged()
     {
+        _input.RollWidthText = LengthFormat.FilterInput(_input.RollWidthText);
         _input.RollWidth = ParseOrKeep(_input.RollWidthText, _input.RollWidth);
         OnFieldChanged();
     }
 
     private void OnOverlapChanged()
     {
+        _input.OverlapMarginText = LengthFormat.FilterInput(_input.OverlapMarginText);
         _input.OverlapMargin = ParseOrKeep(_input.OverlapMarginText, _input.OverlapMargin);
         OnFieldChanged();
     }
 
     private void OnBoxLengthChanged(BoxInput box)
     {
+        box.LengthText = LengthFormat.FilterInput(box.LengthText);
         box.Length = ParseOrKeep(box.LengthText, box.Length);
         OnFieldChanged();
     }
 
     private void OnBoxWidthChanged(BoxInput box)
     {
+        box.WidthText = LengthFormat.FilterInput(box.WidthText);
         box.Width = ParseOrKeep(box.WidthText, box.Width);
         OnFieldChanged();
     }
 
     private void OnBoxHeightChanged(BoxInput box)
     {
+        box.HeightText = LengthFormat.FilterInput(box.HeightText);
         box.Height = ParseOrKeep(box.HeightText, box.Height);
         OnFieldChanged();
     }

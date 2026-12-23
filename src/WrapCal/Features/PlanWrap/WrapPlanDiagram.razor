@@ -76,7 +76,7 @@ else
                               text-anchor="middle" dominant-baseline="middle"
                               font-size="@N(FontSize(section))">
                             <tspan x="@N(centerX)" dy="-0.55em">@section.ItemName</tspan>
-                            <tspan x="@N(centerX)" dy="1.15em">@Dimensions(section)</tspan>
+                            <tspan x="@N(centerX)" dy="1.15em">@Dimensions(box)</tspan>
                         </text>
                     </g>
                 }
@@ -488,8 +488,9 @@ else
 
     private string HatchId => $"{_uid}-hatch";
 
-    private string Dimensions(CutSection section) =>
-        $"{F(section.Width)} × {F(section.Length)} {UnitLabel}";
+    // The label names the sheet as it is drawn — horizontal extent then vertical — so it flips
+    // with Left/Right along with the rectangle itself.
+    private string Dimensions(Box box) => $"{F(box.W)} × {F(box.H)} {UnitLabel}";
 
     private string ClipId(int index) => $"{_uid}-{index}";
 
@@ -501,7 +502,7 @@ else
     private double FontSize(CutSection section)
     {
         Box box = Rect(section);
-        int longest = Math.Max(section.ItemName.Length, Dimensions(section).Length);
+        int longest = Math.Max(section.ItemName.Length, Dimensions(box).Length);
         double byWidth = longest > 0 ? box.W / (longest * 0.62) : box.W;
         double byHeight = Math.Min(box.W, box.H) * 0.30;
         double floor = Plan.RollWidth * 0.005;

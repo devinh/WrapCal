@@ -55,7 +55,7 @@
     <MudText Typo="Typo.h6" Class="mb-1">Boxes</MudText>
 
     <MudText Typo="Typo.body2" Class="mb-3">
-        Length, width and height of each box, in the units selected above. Inches accept
+        Width, length and height of each box, in the units selected above. Inches accept
         fractions down to 1/8, and lengths round up to the next 1/8 in or millimeter. The planner
         wraps each box in a single sheet, folding the paper over both ends.
     </MudText>
@@ -72,23 +72,12 @@
                 <MudItem xs="12" sm="4" md="4">
                     <MudTextField T="string" Label="Name" Placeholder="@placeholder"
                                   Immediate="true"
+                                  @ref="_nameFields[index]"
                                   @bind-Value="box.Name"
                                   @bind-Value:after="OnFieldChanged"
                                   For="() => box.Name"
                                   Validation="NameValidation"
                                   data-testid="box-name"
-                                  HelperText=" " Class="wrapcal-message-slot" />
-                </MudItem>
-
-                <MudItem xs="3" sm="2" md="2">
-                    <MudTextField T="string" Label="Length"
-                                  Immediate="true"
-                                  @bind-Value="box.LengthText"
-                                  @bind-Value:after="() => OnBoxLengthChanged(box)"
-                                  OnBlur="() => NormalizeBoxLength(box)"
-                                  For="() => box.LengthText"
-                                  Validation="LengthValidation"
-                                  data-testid="box-length"
                                   HelperText=" " Class="wrapcal-message-slot" />
                 </MudItem>
 
@@ -101,6 +90,18 @@
                                   For="() => box.WidthText"
                                   Validation="WidthValidation"
                                   data-testid="box-width"
+                                  HelperText=" " Class="wrapcal-message-slot" />
+                </MudItem>
+
+                <MudItem xs="3" sm="2" md="2">
+                    <MudTextField T="string" Label="Length"
+                                  Immediate="true"
+                                  @bind-Value="box.LengthText"
+                                  @bind-Value:after="() => OnBoxLengthChanged(box)"
+                                  OnBlur="() => NormalizeBoxLength(box)"
+                                  For="() => box.LengthText"
+                                  Validation="LengthValidation"
+                                  data-testid="box-length"
                                   HelperText=" " Class="wrapcal-message-slot" />
                 </MudItem>
 
@@ -122,14 +123,21 @@
                    phone, so it ends the dimensions instead. *@
                 <MudItem xs="3" sm="2" md="2" Class="d-flex justify-end"
                          Style="align-self: flex-start; margin-top: 0.5rem">
-                    @* Named for its row: every button saying "Remove this box" gives a screen
-                       reader no way to tell one row's button from another's. *@
-                    <MudIconButton Icon="@Icons.Material.Filled.Delete"
-                                   Color="Color.Error"
-                                   aria-label="@($"Remove {placeholder}")"
-                                   data-testid="remove-box"
-                                   Disabled="@(_input.Boxes.Count <= 1)"
-                                   OnClick="() => RemoveBox(index)" />
+                    @* Tabbing off the last row's delete button continues the form with a new row.
+                       The wrapper catches the keydown (to tell a forward Tab from a Shift+Tab or a
+                       click away) and the focusout that follows it, because the button is a
+                       component and both events bubble. *@
+                    <div @onkeydown="args => OnDeleteKeyDown(index, args)"
+                         @onfocusout="() => OnDeleteFocusOut(index)">
+                        @* Named for its row: every button saying "Remove this box" gives a screen
+                           reader no way to tell one row's button from another's. *@
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                       Color="Color.Error"
+                                       aria-label="@($"Remove {placeholder}")"
+                                       data-testid="remove-box"
+                                       Disabled="@(_input.Boxes.Count <= 1)"
+                                       OnClick="() => RemoveBox(index)" />
+                    </div>
                 </MudItem>
             </MudGrid>
         }
