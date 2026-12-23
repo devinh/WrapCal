@@ -24,7 +24,7 @@
     <!-- Only so `dotnet run` and `dotnet watch` have something to serve the static files.
          WebAssembly.DevServer is deprecated in .NET 11; Gateway is its replacement. -->
     <PackageReference Include="Microsoft.AspNetCore.Components.Gateway" Version="11.0.1" PrivateAssets="all" />
-    <PackageReference Include="MudBlazor" Version="9.16.0" />
+    <PackageReference Include="MudBlazor" Version="9.17.0" />
   </ItemGroup>
 
 </Project>
