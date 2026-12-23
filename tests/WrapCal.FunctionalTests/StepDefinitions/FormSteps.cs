@@ -6,6 +6,8 @@ namespace WrapCal.FunctionalTests.StepDefinitions;
 [Binding]
 public sealed class FormSteps : StepsBase
 {
+    private const string InputRevisionKey = "inputRevision";
+
     private int _rowsFilled;
 
     public FormSteps(ScenarioContext scenarioContext)
@@ -99,6 +101,35 @@ public sealed class FormSteps : StepsBase
             "expected => document.querySelector(\"[data-testid='box-row'] [data-testid='box-length']\")?.value === expected",
             expected,
             new PageWaitForFunctionOptions { Timeout = 10_000 });
+    }
+
+    [When("I type {string} at the end of the box length")]
+    public async Task WhenITypeAtTheEndOfTheBoxLengthAsync(string text)
+    {
+        ILocator input = Ui.Page.Locator(BoxRowSelector).First.Locator("[data-testid='box-length']");
+
+        await input.FocusAsync();
+        await input.PressAsync("End");
+        await input.PressSequentiallyAsync(text);
+    }
+
+    [When("I note the plan's input revision")]
+    public async Task WhenINoteThePlansInputRevisionAsync()
+    {
+        string revision = await Ui.Page.Locator("[data-testid='plan-status']")
+            .GetAttributeAsync("data-input-revision") ?? string.Empty;
+
+        Context.Set(revision, InputRevisionKey);
+    }
+
+    [Then("the plan's input revision should be unchanged")]
+    public async Task ThenThePlansInputRevisionShouldBeUnchangedAsync()
+    {
+        string before = Context.Get<string>(InputRevisionKey);
+        string after = await Ui.Page.Locator("[data-testid='plan-status']")
+            .GetAttributeAsync("data-input-revision") ?? string.Empty;
+
+        await Assert.That(after).IsEqualTo(before);
     }
 
     [When("I type {string} into the roll width")]

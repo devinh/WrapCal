@@ -284,6 +284,21 @@ public class PlanWrapPageTests : WrapCalBunitContext
     }
 
     [Test]
+    public async Task Filtering_a_stray_character_does_not_rebuild_the_plan()
+    {
+        var cut = await RenderWithPlanAsync();
+        string before = cut.Find(PlanStatus).GetAttribute("data-input-revision") ?? string.Empty;
+
+        await cut.Find(RollWidth).InputAsync("30`");
+        await cut.Find(BoxLength).InputAsync("9`");
+
+        await Assert.That(cut.Find(RollWidth).GetAttribute("value")).IsEqualTo("30");
+        await Assert.That(cut.Find(BoxLength).GetAttribute("value")).IsEqualTo("9");
+        await Assert.That(cut.Find(PlanStatus).GetAttribute("data-input-revision")).IsEqualTo(before);
+        await Assert.That(cut.FindAll(PlanStale).Count).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task Orders_the_box_dimensions_width_then_length_then_height()
     {
         var cut = Render<PlanWrap>();
