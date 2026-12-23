@@ -27,7 +27,8 @@ orthogonal features, accounts, saved plans, or a database.
   `WebAssemblyHostBuilder` in `Program.cs` mounting `Routes` on `#app` and a `HeadOutlet` on
   `head::after`. There is **no server and no prerender**: the app is a folder of static files
   that a browser downloads and runs. `dotnet publish` is the deliverable; `dotnet run` exists
-  only because `WebAssembly.DevServer` serves those files locally.
+  only because `Microsoft.AspNetCore.Components.Gateway` serves those files locally
+  (`WebAssembly.DevServer` is deprecated in .NET 11).
 - **Everything is interactive, always.** There is no render-mode directive anywhere, and
   `@rendermode` should never appear — a second render mode has nothing to mean here.
 - **Hosted as a GitHub project page**, `https://devinh.github.io/WrapCal/`, deployed by
