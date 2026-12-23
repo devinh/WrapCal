@@ -63,6 +63,18 @@ internal static class LengthFormat
             : RoundUp(value, unit).ToString("0.#", CultureInfo.CurrentCulture);
 
     /// <summary>
+    /// Keeps only the characters a length field can be written with: digits, a decimal point, a
+    /// fraction slash, the hyphen of "4-1/8", and the space between a whole part and its
+    /// fraction. Applied as the reader types, so a stray character never lands in the field at
+    /// all rather than being reported after the fact.
+    /// </summary>
+    public static string FilterInput(string? text) =>
+        string.IsNullOrEmpty(text) ? string.Empty : string.Concat(text.Where(IsLengthCharacter));
+
+    private static bool IsLengthCharacter(char character) =>
+        char.IsAsciiDigit(character) || character is '.' or '/' or ' ' or '-';
+
+    /// <summary>
     /// Parses what a length field may hold: a decimal in either unit, and in inches also a
     /// fraction ("1/8", "4 1/8", "4-1/8") or an improper fraction ("33/8"). Values are rounded
     /// up to the next mark of their unit — 1/8 in or 1 mm.

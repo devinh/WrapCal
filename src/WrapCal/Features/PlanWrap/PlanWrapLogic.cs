@@ -113,6 +113,16 @@ public static class PlanWrapLogic
         List<ShelfPacker.Shelf> best = ShelfPacker.Solve(
             order, optionsPerBox, options.RollWidth, iterations, random);
 
+        // Largest pieces first: the biggest sheet is cut from the start of the roll, leaving the
+        // biggest unused gaps at the far end. Ordering the shelves changes neither the roll length
+        // nor the paper cut, so it is applied after the solver has found the arrangement — and it
+        // is by size, never by the order the boxes were typed in.
+        best =
+        [
+            .. best.OrderByDescending(LargestSheetArea)
+                .ThenByDescending(shelf => shelf.Height),
+        ];
+
         // Each shelf starts where the one before it ended, so Y falls out of the heights rather
         // than being stored on the shelf — the search moves pieces between shelves, and a stored
         // Y would have to be kept in step through every move.
@@ -166,6 +176,10 @@ public static class PlanWrapLogic
             efficiency,
             outputUnit));
     }
+
+    /// <summary>The biggest piece of paper on a shelf, which is what ranks the shelf's place.</summary>
+    private static double LargestSheetArea(ShelfPacker.Shelf shelf) =>
+        shelf.Placed.Max(placed => placed.Option.Width * placed.Option.Length);
 
     /// <summary>
     /// How to orient the cut sheet against the box, named by the box's own sides. The roll is no

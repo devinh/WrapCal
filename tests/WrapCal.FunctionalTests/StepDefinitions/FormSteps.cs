@@ -83,6 +83,100 @@ public sealed class FormSteps : StepsBase
         _rowsFilled--;
     }
 
+    [When("I type {string} into the box length")]
+    public async Task WhenITypeIntoTheBoxLengthAsync(string text)
+    {
+        ILocator input = Ui.Page.Locator(BoxRowSelector).First.Locator("[data-testid='box-length']");
+
+        await input.FillAsync(string.Empty);
+        await input.PressSequentiallyAsync(text);
+    }
+
+    [Then("the box length field should read {string}")]
+    public async Task ThenTheBoxLengthFieldShouldReadAsync(string expected)
+    {
+        await Ui.Page.WaitForFunctionAsync(
+            "expected => document.querySelector(\"[data-testid='box-row'] [data-testid='box-length']\")?.value === expected",
+            expected,
+            new PageWaitForFunctionOptions { Timeout = 10_000 });
+    }
+
+    [When("I add a box")]
+    public async Task WhenIAddABoxAsync()
+    {
+        int before = await Ui.Page.Locator(BoxRowSelector).CountAsync();
+
+        await Ui.Page.Locator("[data-testid='add-box']").ClickAsync();
+
+        await Ui.Page.WaitForFunctionAsync(
+            $"() => document.querySelectorAll(\"{BoxRowSelector}\").length > {before}",
+            null,
+            new PageWaitForFunctionOptions { Timeout = 10_000 });
+    }
+
+    [Then("the plan page should have {int} box rows")]
+    public async Task ThenThePlanPageShouldHaveBoxRowsAsync(int expected) =>
+        await Ui.Page.WaitForFunctionAsync(
+            "expected => document.querySelectorAll(\"[data-testid='box-row']\").length === expected",
+            expected,
+            new PageWaitForFunctionOptions { Timeout = 10_000 });
+
+    [Then("the new box's name field should have focus")]
+    public async Task ThenTheNewBoxsNameFieldShouldHaveFocusAsync() =>
+        await Ui.Page.WaitForFunctionAsync(
+            """
+            () => {
+                const names = document.querySelectorAll(
+                    "[data-testid='box-row'] [data-testid='box-name']");
+                const last = names[names.length - 1];
+                return last !== undefined && document.activeElement === last;
+            }
+            """,
+            null,
+            new PageWaitForFunctionOptions { Timeout = 10_000 });
+
+    [When("I tab from the last box's remove button")]
+    public async Task WhenITabFromTheLastBoxsRemoveButtonAsync()
+    {
+        await Ui.Page.Locator("[data-testid='remove-box']").Last.FocusAsync();
+        await Ui.Page.Keyboard.PressAsync("Tab");
+    }
+
+    [When("I shift-tab from the last box's remove button")]
+    public async Task WhenIShiftTabFromTheLastBoxsRemoveButtonAsync()
+    {
+        await Ui.Page.Locator("[data-testid='remove-box']").Last.FocusAsync();
+        await Ui.Page.Keyboard.PressAsync("Shift+Tab");
+    }
+
+    [When("I focus the last box's remove button and click the first box's name field")]
+    public async Task WhenIFocusRemoveAndClickTheFirstBoxNameAsync()
+    {
+        await Ui.Page.Locator("[data-testid='remove-box']").Last.FocusAsync();
+        await Ui.Page.Locator(BoxRowSelector).First.Locator("[data-testid='box-name']").ClickAsync();
+    }
+
+    [Then("the first box's name field should have focus")]
+    public async Task ThenTheFirstBoxsNameFieldShouldHaveFocusAsync() =>
+        await Ui.Page.WaitForFunctionAsync(
+            "() => document.activeElement === document.querySelector(\"[data-testid='box-row'] [data-testid='box-name']\")",
+            null,
+            new PageWaitForFunctionOptions { Timeout = 10_000 });
+
+    [Then("the last box's height field should have focus")]
+    public async Task ThenTheLastBoxsHeightFieldShouldHaveFocusAsync() =>
+        await Ui.Page.WaitForFunctionAsync(
+            """
+            () => {
+                const heights = document.querySelectorAll(
+                    "[data-testid='box-row'] [data-testid='box-height']");
+                const last = heights[heights.length - 1];
+                return last !== undefined && document.activeElement === last;
+            }
+            """,
+            null,
+            new PageWaitForFunctionOptions { Timeout = 10_000 });
+
     [When("I set the roll orientation to {word}")]
     public async Task WhenISetTheRollOrientationAsync(string direction)
     {

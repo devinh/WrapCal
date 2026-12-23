@@ -1,5 +1,6 @@
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using MudBlazor;
 using WrapCal.Features.PlanWrap;
 
@@ -238,6 +239,48 @@ public class PlanWrapPageTests : WrapCalBunitContext
         await cut.Find(RollWidth).BlurAsync();
 
         await Assert.That(cut.Markup).Contains("Roll Width must be a number or a fraction, such as 4 1/8.");
+    }
+
+    [Test]
+    public async Task Drops_characters_a_length_field_cannot_hold()
+    {
+        // The reported case: a backtick could be typed into any length field. Each field filters
+        // as it is typed, so the character never stays in the value at all.
+        var cut = Render<PlanWrap>();
+
+        string[] fields =
+        [
+            RollWidth,
+            OverlapMargin,
+            "[data-testid='box-length']",
+            "[data-testid='box-width']",
+            "[data-testid='box-height']",
+        ];
+
+        foreach (string field in fields)
+        {
+            await cut.Find(field).InputAsync("4` 1/8");
+
+            await Assert.That(cut.Find(field).GetAttribute("value")).IsEqualTo("4 1/8");
+        }
+    }
+
+    [Test]
+    public async Task Orders_the_box_dimensions_width_then_length_then_height()
+    {
+        var cut = Render<PlanWrap>();
+
+        List<string?> order =
+        [
+            .. cut.FindAll("[data-testid='box-row'] input")
+                .Select(input => input.GetAttribute("data-testid"))
+                .Where(id => id is "box-width" or "box-length" or "box-height"),
+        ];
+
+        await Assert.That(order.Count).IsEqualTo(3);
+        await Assert.That(order[0]).IsEqualTo("box-width");
+        await Assert.That(order[1]).IsEqualTo("box-length");
+        await Assert.That(order[2]).IsEqualTo("box-height");
     }
 
     [Test]
@@ -593,6 +636,66 @@ public class PlanWrapPageTests : WrapCalBunitContext
         await cut.FindAll("[data-testid='remove-box']")[1].ClickAsync();
         await Assert.That(cut.FindAll("[data-testid='box-name']").Count).IsEqualTo(1);
     }
+
+    [Test]
+    public async Task Tabbing_forward_off_the_last_remove_button_adds_a_row()
+    {
+        var cut = Render<PlanWrap>();
+        await cut.Find("[data-testid='add-box']").ClickAsync();
+
+        await DeleteWrapper(cut).KeyDownAsync(new KeyboardEventArgs { Key = "Tab" });
+        await DeleteWrapper(cut).FocusOutAsync(new FocusEventArgs());
+
+        await Assert.That(cut.FindAll("[data-testid='box-name']").Count).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task Shift_tabbing_off_the_last_remove_button_does_not_add_a_row()
+    {
+        var cut = Render<PlanWrap>();
+        await cut.Find("[data-testid='add-box']").ClickAsync();
+
+        await DeleteWrapper(cut).KeyDownAsync(new KeyboardEventArgs { Key = "Tab", ShiftKey = true });
+        await DeleteWrapper(cut).FocusOutAsync(new FocusEventArgs());
+
+        await Assert.That(cut.FindAll("[data-testid='box-name']").Count).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task Leaving_the_last_remove_button_without_tabbing_does_not_add_a_row()
+    {
+        var cut = Render<PlanWrap>();
+        await cut.Find("[data-testid='add-box']").ClickAsync();
+
+        await DeleteWrapper(cut).FocusOutAsync(new FocusEventArgs());
+
+        await Assert.That(cut.FindAll("[data-testid='box-name']").Count).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task Tabbing_off_the_last_remove_button_at_the_box_limit_adds_nothing()
+    {
+        var cut = Render<PlanWrap>();
+
+        for (int i = 1; i < PlanWrapInput.MaxBoxCount; i++)
+        {
+            await cut.Find("[data-testid='add-box']").ClickAsync();
+        }
+
+        await DeleteWrapper(cut).KeyDownAsync(new KeyboardEventArgs { Key = "Tab" });
+        // The keydown renders; a fresh render batch here is what re-attaches bUnit's focusout
+        // handler to the wrapper at the full row count.
+        cut.Render(_ => { });
+        await DeleteWrapper(cut).FocusOutAsync(new FocusEventArgs());
+
+        await Assert.That(cut.FindAll("[data-testid='box-name']").Count)
+            .IsEqualTo(PlanWrapInput.MaxBoxCount);
+    }
+
+    // Re-found on every use: the keydown handler renders, which replaces the event handler IDs
+    // bUnit attached to the wrapper it was found through.
+    private static AngleSharp.Dom.IElement DeleteWrapper(IRenderedComponent<PlanWrap> cut) =>
+        cut.FindAll("[data-testid='remove-box']").Last().ParentElement!;
 
     /// <summary>
     /// MudSelect renders an overlay, not a native &lt;select&gt;, so there is nothing for bUnit's

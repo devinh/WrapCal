@@ -2,8 +2,9 @@
 Feature: Cut plans
 
   Concrete inputs and the plan they should produce, driven through the real page.
-  Each sheet is asserted by name rather than by position, since the packer's order is
-  its own business.
+  Each sheet is asserted by name rather than by position, except where the scenario is
+  about which sheet comes first — the packer's arrangement is its own business, but the
+  largest piece is deliberately cut from the start of the roll.
 
   Scenario: A single cube
     Given a roll 100 cm wide with an overlap of 0
@@ -91,3 +92,12 @@ Feature: Cut plans
       | C    | 15.6  | 19.1   |
     And the cut plan should use 30.1 of roll
     And the cut plan should report 3 cuts
+
+  Scenario: The largest sheet starts the roll
+    Given a roll 40 in wide with an overlap of 0.5
+    And a box "Socks" measuring 9.5 by 4 by 2.875
+    And a box "USB" measuring 6.375 by 6.375 by 1.375
+    And a box "Clothes" measuring 12.25 by 12.25 by 4.25
+    When I plan the wrap
+    Then the first cut should be "Clothes"
+    And the cut plan should use 29.9 of roll

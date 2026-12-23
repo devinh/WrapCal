@@ -225,4 +225,22 @@ public sealed class PlanningSteps : StepsBase
 
         await Assert.That(rows).IsEqualTo(expected);
     }
+
+    [Then("the first cut should be {string}")]
+    public async Task ThenTheFirstCutShouldBeAsync(string name)
+    {
+        string first = (await Ui.Page.Locator("[data-testid='sections'] tbody tr").First
+            .Locator("td").First.TextContentAsync())?.Trim() ?? string.Empty;
+
+        await Assert.That(first).IsEqualTo(name);
+    }
+
+    [Then("the cut label should say {string}")]
+    public async Task ThenTheCutLabelShouldSayAsync(string expected)
+    {
+        string label = await Ui.Page.Locator("[data-testid='diagram'] g.cut text").First
+            .TextContentAsync() ?? string.Empty;
+
+        await Assert.That(label).Contains(expected);
+    }
 }

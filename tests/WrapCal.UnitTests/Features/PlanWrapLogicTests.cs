@@ -603,6 +603,41 @@ public class PlanWrapLogicTests
     }
 
     [Test]
+    public async Task Cuts_the_largest_sheet_from_the_start_of_the_roll()
+    {
+        // Reported case: three boxes typed smallest first. The clothes sheet is the biggest, so
+        // it belongs at the start of the roll (Y = 0) — the order the boxes were typed in is not
+        // a reason to put the smallest piece first and the largest at the far end.
+        GiftBox socks = new("Socks", 9.5, 4, 2.875);
+        GiftBox usb = new("USB", 6.375, 6.375, 1.375);
+        GiftBox clothes = new("Clothes", 12.25, 12.25, 4.25);
+
+        var options = new WrapOptions(
+            RollWidth: 40,
+            OverlapMargin: 0.5,
+            InputUnit: LengthUnit.Inches,
+            OutputUnit: LengthUnit.Inches,
+            Seed: 1);
+
+        WrapPlan typedSmallestFirst = PlanWrapLogic.Plan([socks, usb, clothes], options).Value;
+
+        CutSection first = typedSmallestFirst.Sections[0];
+        await Assert.That(first.ItemName).IsEqualTo("Clothes");
+        await Assert.That(Math.Round(first.Y, 3)).IsEqualTo(0.0);
+        await Assert.That(Math.Round(first.Width, 3)).IsEqualTo(33.5);
+        await Assert.That(Math.Round(first.Length, 3)).IsEqualTo(17.0);
+
+        // The same boxes in another order lay out the same way: the ranking is by size, not by
+        // the order they were entered.
+        WrapPlan typedLargestFirst = PlanWrapLogic.Plan([clothes, usb, socks], options).Value;
+
+        await Assert.That(typedLargestFirst.Sections[0].ItemName).IsEqualTo("Clothes");
+        await Assert.That(Math.Round(typedLargestFirst.Sections[0].Y, 3)).IsEqualTo(0.0);
+        await Assert.That(Math.Round(typedLargestFirst.RollLengthUsed, 3))
+            .IsEqualTo(Math.Round(typedSmallestFirst.RollLengthUsed, 3));
+    }
+
+    [Test]
     public async Task Produces_a_known_plan_for_a_known_input()
     {
         // Golden test. The invariant tests above check that a plan is *valid*; this pins that it
