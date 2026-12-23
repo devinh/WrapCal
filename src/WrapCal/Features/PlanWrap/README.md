@@ -185,9 +185,12 @@ been got wrong once already.
   the hyphen of `4-1/8` and the space before a fraction — filtered by `LengthFormat.FilterInput`
   as each edit arrives, so a stray backtick or letter never stays in the field to be reported
   later. The hyphen stays because `4-1/8` is an accepted form and because negative input is how
-  the lower range bounds are exercised. The filter runs after the field has taken the text, so
-  stripping a character from the middle of a value puts the caret at the end; valid edits leave
-  the value untouched and do not move it.
+  the lower range bounds are exercised. A focused `MudTextField` keeps the reader's in-progress
+  text unless its `Value` parameter actually changes, so stripping a character that leaves the
+  number unchanged (a backtick after `30`) is pushed back with `SetTextAsync` — assigning the bound
+  string alone left the stray character on screen until the next edit. The filter runs after the
+  field has taken the text, so stripping a character from the middle of a value puts the caret at
+  the end; valid edits leave the value untouched and do not move it.
 - **Validation reports when a field is left, or when the debounce settles.** Fields are
   `Immediate`, so MudBlazor's validation delay and the page's debounce keep it off every
   keystroke; leaving the field still reports at once. Box fields carry `HelperText=" "` and the

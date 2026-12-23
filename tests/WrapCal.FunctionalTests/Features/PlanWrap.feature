@@ -43,6 +43,13 @@ Feature: Wrap planning
     When I type "4` 1/8" into the box length
     Then the box length field should read "4 1/8"
 
+  Scenario: A stray character is dropped even when the number stays the same
+    Given the plan page
+    When I type "9`" into the box length
+    Then the box length field should read "9"
+    When I type "`" into the roll width
+    Then the roll width field should read "30"
+
   Scenario: Adding a box focuses its name field
     Given the plan page
     When I add a box

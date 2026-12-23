@@ -266,6 +266,24 @@ public class PlanWrapPageTests : WrapCalBunitContext
     }
 
     [Test]
+    public async Task Drops_a_stray_character_even_when_the_value_stays_the_same()
+    {
+        var cut = Render<PlanWrap>();
+
+        // Typing a backtick after the default 9 leaves the number as it was — the case where a
+        // focused MudTextField kept its in-progress text and showed "9`" instead of the cleaned
+        // value, because the cleaned value was equal to the one already rendered.
+        await cut.Find(BoxLength).InputAsync("9`");
+        await Assert.That(cut.Find(BoxLength).GetAttribute("value")).IsEqualTo("9");
+
+        await cut.Find(RollWidth).InputAsync("30`");
+        await Assert.That(cut.Find(RollWidth).GetAttribute("value")).IsEqualTo("30");
+
+        await cut.Find(OverlapMargin).InputAsync("1/2`");
+        await Assert.That(cut.Find(OverlapMargin).GetAttribute("value")).IsEqualTo("1/2");
+    }
+
+    [Test]
     public async Task Orders_the_box_dimensions_width_then_length_then_height()
     {
         var cut = Render<PlanWrap>();

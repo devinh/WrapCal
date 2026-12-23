@@ -23,6 +23,17 @@ public partial class PlanWrap : IDisposable
     private readonly MudTextField<string>?[] _nameFields =
         new MudTextField<string>?[PlanWrapInput.MaxBoxCount];
 
+    // The length fields, so a stray character filtered out of the text can be pushed back into
+    // the component that is still showing it — see FilterFieldAsync.
+    private MudTextField<string>? _rollWidthField;
+    private MudTextField<string>? _overlapField;
+    private readonly MudTextField<string>?[] _widthFields =
+        new MudTextField<string>?[PlanWrapInput.MaxBoxCount];
+    private readonly MudTextField<string>?[] _lengthFields =
+        new MudTextField<string>?[PlanWrapInput.MaxBoxCount];
+    private readonly MudTextField<string>?[] _heightFields =
+        new MudTextField<string>?[PlanWrapInput.MaxBoxCount];
+
     private int? _focusNameIndex;
     private bool _tabbingForwardFromLastDelete;
 
@@ -301,39 +312,95 @@ public partial class PlanWrap : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private void OnRollWidthChanged()
+    private async Task OnRollWidthChangedAsync()
     {
-        _input.RollWidthText = LengthFormat.FilterInput(_input.RollWidthText);
+        if (await FilterFieldAsync(
+                _input.RollWidthText, _rollWidthField, text => _input.RollWidthText = text))
+        {
+            return;
+        }
+
         _input.RollWidth = ParseOrKeep(_input.RollWidthText, _input.RollWidth);
         OnFieldChanged();
     }
 
-    private void OnOverlapChanged()
+    private async Task OnOverlapChangedAsync()
     {
-        _input.OverlapMarginText = LengthFormat.FilterInput(_input.OverlapMarginText);
+        if (await FilterFieldAsync(
+                _input.OverlapMarginText, _overlapField, text => _input.OverlapMarginText = text))
+        {
+            return;
+        }
+
         _input.OverlapMargin = ParseOrKeep(_input.OverlapMarginText, _input.OverlapMargin);
         OnFieldChanged();
     }
 
-    private void OnBoxLengthChanged(BoxInput box)
+    private async Task OnBoxLengthChangedAsync(int index, BoxInput box)
     {
-        box.LengthText = LengthFormat.FilterInput(box.LengthText);
+        if (await FilterFieldAsync(
+                box.LengthText, _lengthFields[index], text => box.LengthText = text))
+        {
+            return;
+        }
+
         box.Length = ParseOrKeep(box.LengthText, box.Length);
         OnFieldChanged();
     }
 
-    private void OnBoxWidthChanged(BoxInput box)
+    private async Task OnBoxWidthChangedAsync(int index, BoxInput box)
     {
-        box.WidthText = LengthFormat.FilterInput(box.WidthText);
+        if (await FilterFieldAsync(
+                box.WidthText, _widthFields[index], text => box.WidthText = text))
+        {
+            return;
+        }
+
         box.Width = ParseOrKeep(box.WidthText, box.Width);
         OnFieldChanged();
     }
 
-    private void OnBoxHeightChanged(BoxInput box)
+    private async Task OnBoxHeightChangedAsync(int index, BoxInput box)
     {
-        box.HeightText = LengthFormat.FilterInput(box.HeightText);
+        if (await FilterFieldAsync(
+                box.HeightText, _heightFields[index], text => box.HeightText = text))
+        {
+            return;
+        }
+
         box.Height = ParseOrKeep(box.HeightText, box.Height);
         OnFieldChanged();
+    }
+
+    /// <summary>
+    /// Strips disallowed characters from a length field and pushes the cleaned text back into the
+    /// component when anything was removed. A focused MudTextField keeps the reader's in-progress
+    /// text unless its Value parameter actually changes, and filtering "30`" back to "30" leaves
+    /// the value equal to what was already rendered — so without SetTextAsync the stray character
+    /// stayed on screen until the next edit changed the value. Returns true when the field was
+    /// re-set; its own ValueChanged then runs this handler again with the cleaned text.
+    /// </summary>
+    private static async Task<bool> FilterFieldAsync(
+        string? typed,
+        MudTextField<string>? field,
+        Action<string> assign)
+    {
+        string filtered = LengthFormat.FilterInput(typed);
+
+        if (filtered == typed)
+        {
+            return false;
+        }
+
+        assign(filtered);
+
+        if (field is null)
+        {
+            return false;
+        }
+
+        await field.SetTextAsync(filtered);
+        return true;
     }
 
     // Leaving a field shows the value in its canonical form — a fraction in inches, millimeters
