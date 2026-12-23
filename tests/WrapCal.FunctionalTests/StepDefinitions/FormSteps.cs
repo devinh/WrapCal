@@ -101,6 +101,23 @@ public sealed class FormSteps : StepsBase
             new PageWaitForFunctionOptions { Timeout = 10_000 });
     }
 
+    [When("I type {string} into the roll width")]
+    public async Task WhenITypeIntoTheRollWidthAsync(string text)
+    {
+        ILocator input = Ui.Page.Locator("[data-testid='roll-width']");
+
+        await input.FocusAsync();
+        await input.PressAsync("End");
+        await input.PressSequentiallyAsync(text);
+    }
+
+    [Then("the roll width field should read {string}")]
+    public async Task ThenTheRollWidthFieldShouldReadAsync(string expected) =>
+        await Ui.Page.WaitForFunctionAsync(
+            "expected => document.querySelector(\"[data-testid='roll-width']\")?.value === expected",
+            expected,
+            new PageWaitForFunctionOptions { Timeout = 10_000 });
+
     [When("I add a box")]
     public async Task WhenIAddABoxAsync()
     {
