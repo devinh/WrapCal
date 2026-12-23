@@ -6,6 +6,10 @@
          the boot script URL is content-addressed and the importmap is filled in. Without it the
          placeholders ship verbatim and the page never boots. -->
     <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+    <!-- The Gateway serves the static assets by route, and without this the root path "/" has
+         no endpoint (index.html is mapped by name only), so opening the local URL 404s. The
+         standalone Blazor WebAssembly template sets the same property. -->
+    <StaticWebAssetSpaFallbackEnabled>true</StaticWebAssetSpaFallbackEnabled>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,8 +21,9 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
-    <!-- Only so `dotnet run` and `dotnet watch` have something to serve the static files. -->
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="11.0.1" PrivateAssets="all" />
+    <!-- Only so `dotnet run` and `dotnet watch` have something to serve the static files.
+         WebAssembly.DevServer is deprecated in .NET 11; Gateway is its replacement. -->
+    <PackageReference Include="Microsoft.AspNetCore.Components.Gateway" Version="11.0.1" PrivateAssets="all" />
     <PackageReference Include="MudBlazor" Version="9.16.0" />
   </ItemGroup>
 
